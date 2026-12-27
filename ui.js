@@ -24,6 +24,7 @@ const ICO={
  cfg:'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM10.3 3h3.4l.5 2.6 1.7.9 2.5-.8 1.7 3-2 1.8v2.9l2 1.8-1.7 3-2.5-.8-1.7.9-.5 2.6h-3.4l-.5-2.6-1.7-.9-2.5.8-1.7-3 2-1.8v-2.9l-2-1.8 1.7-3 2.5.8 1.7-.9z',
  chk:'M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5',
  certo:'M5 12.5l4.5 4.5L19 7.5',
+ menos:'M5 12h14',
  lista:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'
 };
 const ico=(n,t=18)=>`<svg class="ic" viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICO[n]}"/></svg>`;

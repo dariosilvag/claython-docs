@@ -12,13 +12,14 @@ function normalizaExtras(d){
  d.ed=Object.fromEntries(Object.entries(d.ed||{}).filter(([,v])=>typeof v==='string'));
  if(!['enviado','aprovado','recusado'].includes(d.status))d.status='';
  d.clausulas=Array.isArray(d.clausulas)?d.clausulas.map(c=>({t:String(c?.t??''),x:String(c?.x??'')})):[];
- d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:String(f.leg??'')})).slice(0,24):[];
+ d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:String(f.leg??''),serv:String(f.serv??'')})).slice(0,MAX_FOTOS):[];
  d.relMed=Array.isArray(d.relMed)?d.relMed.map(m=>({o:String(m?.o??''),a:String(m?.a??''),d:String(m?.d??'')})):[];
  /* medições digitadas no formato antigo "Item: valor" */
  if(d.relMedicoes){d.relMed.push(...linhas(d.relMedicoes).map(parte).map(([o,v])=>({o,a:'',d:v})));d.relMedicoes=''}
  return d;
 }
 const FASES={antes:'Antes',durante:'Durante',depois:'Depois'};
+const MAX_FOTOS=48;
 const nMeses=d=>Math.min(120,Math.max(1,Math.round(num(d.meses))||12));
 const diaV=d=>Math.min(28,Math.max(1,Math.round(num(d.diaVenc))||10));
 const mensal=d=>d.modal==='mensal'&&['orc','ctr','rec'].includes(d.tipo);
@@ -72,7 +73,7 @@ async function restauraLanc(lanc){
 async function addFotosRel(arqs,fase){
  const d=D;
  for(const a of arqs){
-  if(d.fotos.length>=24){msg('O relatório leva até 24 fotos.');break}
+  if(d.fotos.length>=MAX_FOTOS){msg(`O relatório leva até ${MAX_FOTOS} fotos.`);break}
   try{const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;d.fotos.push({id,fase,leg:''})}
   catch{msg('Não consegui adicionar uma das fotos.')}
  }
@@ -98,9 +99,10 @@ function blocosRel(d,assin){
  if(linhas(d.relRecom).length){H('Recomendações');P(linhas(d.relRecom).map(l=>'• '+l).join('\n'))}
  if(num(d.garantia)){H('Garantia');P(`Garantia de ${num(d.garantia)} dias sobre os serviços executados, contados da entrega, sem prejuízo da garantia legal. Não cobre mau uso, acidentes ou intervenção de terceiros.`)}
  H('Entrega do serviço');if(d.relSituacao)P('Situação do equipamento ou serviço na entrega: '+d.relSituacao.trim().replace(/\.+$/,'').toLowerCase()+'.');P(d.relEntrega.trim()||REL.relEntrega);P(`${E.cidade}, ${dtExt(d.data)}.`);
- /* uma grade só, duas por linha: a legenda de cada foto já diz o momento */
- let nf=0;const fs=Object.entries(FASES).flatMap(([k,rot])=>d.fotos.filter(f=>f.fase===k&&FOTOS[f.id]).map(f=>[FOTOS[f.id],`Foto ${++nf} (${rot.toLowerCase()})${f.leg.trim()?': '+f.leg.trim():''}`,f.id]));
- if(fs.length)B.push(['fotos',fs,`${++n}. Registro fotográfico`]);
+ /* uma grade por serviço, na ordem antes, durante, depois; duas fotos por linha */
+ let nf=0;const comFoto=d.fotos.filter(f=>FOTOS[f.id]),grupos=[...new Set(comFoto.map(f=>f.serv||''))];
+ for(const g of grupos){const fs=Object.entries(FASES).flatMap(([k,rot])=>comFoto.filter(f=>(f.serv||'')===g&&f.fase===k).map(f=>[FOTOS[f.id],`Foto ${++nf} (${rot.toLowerCase()})${f.leg.trim()?': '+f.leg.trim():''}`,f.id]));
+  if(fs.length)B.push(['fotos',fs,`${++n}. ${g?'Fotos - '+g:grupos.length>1?'Outras fotos':'Registro fotográfico'}`])}
  B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin],assinouRel(d)?['sig',d.assinCliNome,'Recebi o serviço — '+(d.assinCliDoc?'CPF/RG '+d.assinCliDoc+' — ':'')+d.assinCliData.replace('Assinado','assinado'),d.assinCli]:['sig',cliente||'CLIENTE','Recebi o serviço — data: ___/___/_____']);
  return B;
 }
@@ -120,7 +122,7 @@ function telaRel(){
  const fotosDaFase=k=>D.fotos.map((f,i)=>[f,i]).filter(([f])=>f.fase===k);
  return`<div class="card"><h2>1. O serviço</h2>${base.length?`<label>Puxar de um orçamento ou contrato salvo<select id="relBase"><option value="">Escolher…</option>${base.map(([id,x])=>`<option value="${esc(id)}">${esc(x.numero+' · '+(x.clienteNome||'sem cliente'))}</option>`).join('')}</select></label>`:''}${campo('relTitulo','Qual foi o serviço','placeholder="ex.: Manutenção da câmara frigorífica"')}${escolha('relTipo','Tipo de serviço',TIPOS_SERV)}${campo('local','Local','placeholder="ex.: Cozinha do hospital"')}<div class="g2">${campo('relRef','Referência')}${campo('relResp','Responsável técnico')}</div>${areaD('relProblema','O que foi encontrado ou relatado pelo cliente',3,'ex.: A câmara não estava atingindo a temperatura')}</div>
  <div class="card"><h2>2. O que foi feito</h2><p class="mu">Toque para adicionar ou escreva abaixo.</p><div class="chips">${RAPIDOS.map(r=>`<button class="o" data-a="chip" data-v="${r}">+ ${r}</button>`).join('')}</div>${listaRel('relServicos','Serviço executado','+ Outro serviço')}<h3>Peças e materiais trocados</h3>${listaRel('relMateriais','ex.: Resistência de degelo, 2 un','+ Outra peça')}${areaD('relDiario','Observações do serviço',3)}</div>
- <div class="card"><h2>3. Fotos</h2><p class="mu">Coloque cada foto no grupo certo e diga o que ela mostra.</p>${Object.entries(FASES).map(([k,rot])=>`<div class="fase"><h3>${rot}</h3><div class="fotos">${fotosDaFase(k).map(([f,i])=>`<figure>${FOTOS[f.id]?`<img src="${FOTOS[f.id]}" alt="${rot}: foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}<input data-leg="${i}" value="${esc(f.leg)}" placeholder="O que a foto mostra" aria-label="Descrição da foto ${i+1}"><select data-fase="${i}" aria-label="Momento da foto ${i+1}">${Object.entries(FASES).map(([v,r])=>`<option value="${v}"${f.fase===v?' selected':''}>${r}</option>`).join('')}</select><button class="o del" data-a="rmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div><label class="o envia">+ Foto de ${rot.toLowerCase()}<input type="file" data-up="${k}" accept="image/*" multiple></label></div>`).join('')}</div>
+ <div class="card"><h2>3. Fotos</h2><p class="mu">Coloque cada foto no grupo certo e diga o que ela mostra.</p>${Object.entries(FASES).map(([k,rot])=>`<div class="fase"><h3>${rot}</h3><div class="fotos">${fotosDaFase(k).map(([f,i])=>`<figure>${FOTOS[f.id]?`<img src="${FOTOS[f.id]}" alt="${rot}: foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}${f.serv?`<p class="mu">${esc(f.serv)}</p>`:''}<input data-leg="${i}" value="${esc(f.leg)}" placeholder="O que a foto mostra" aria-label="Descrição da foto ${i+1}"><select data-fase="${i}" aria-label="Momento da foto ${i+1}">${Object.entries(FASES).map(([v,r])=>`<option value="${v}"${f.fase===v?' selected':''}>${r}</option>`).join('')}</select><button class="o del" data-a="rmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div><label class="o envia">+ Foto de ${rot.toLowerCase()}<input type="file" data-up="${k}" accept="image/*" multiple></label></div>`).join('')}</div>
  <div class="card"><h2>4. Testes e medições</h2>${areaD('relTestes','O que foi testado',3)}<h3>Medições</h3>${D.relMed.map((m,i)=>`<div class="item"><label>O que foi medido<input data-med="${i}" data-f="o" value="${esc(m.o)}" placeholder="ex.: Corrente do compressor"></label><div class="g2"><label>Antes<input data-med="${i}" data-f="a" value="${esc(m.a)}"></label><label>Depois<input data-med="${i}" data-f="d" value="${esc(m.d)}" placeholder="ex.: 8,8 A"></label></div><button class="o del" data-a="rmMed" data-v="${i}">Remover medição</button></div>`).join('')}<button class="o" data-a="addMed">+ Medição</button></div>
  <div class="card"><h2>5. Entrega</h2>${escolha('relSituacao','Como ficou na entrega',SITUACOES)}<h3>Recomendações ao cliente</h3>${listaRel('relRecom','ex.: Limpeza preventiva a cada 3 meses','+ Outra recomendação')}${campo('garantia','Garantia (dias)','inputmode="numeric"')}${areaD('relEntrega','Texto de entrega',3)}</div>`;
 }

@@ -197,8 +197,8 @@ function pdf(B){
   else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=6.5}
   else if(k==='t'){cabe(18);cabTab();a.forEach(r=>{const d=quebra(r[1],88,10.5,'normal'),q=quebra(r[2],22,10.5,'normal'),h=Math.max(d.length,q.length)*4.5+2.2;if(y+h>FIM){nova();cabTab()}
     fonte(10.5);p.text(r[0],cols[0],y);d.forEach((l,n)=>p.text(l,cols[1],y+n*4.5));q.forEach((l,n)=>p.text(l,cols[2],y+n*4.5));p.text(limpa(r[3]),cols[3],y,{align:'right'});p.text(limpa(r[4]),cols[4],y,{align:'right'});y+=h;risco(L,R,y-4.2,LINHA,.2)})}
-  else if(k==='fotos'){const w=83,hMax=68,alt0=hMax+Math.max(...a.slice(0,2).map(f=>quebra(f[1],w,9,'italic').length))*3.8+6;cabe(alt0+8+(a.length<=2?alturaSigs(resto(n)):0));y+=2.5;fonte(10,'bold',AZUL);p.text(limpa(b).toUpperCase(),L,y);y+=5.5;
-    for(let i=0;i<a.length;i+=2){const par=a.slice(i,i+2),legs=par.map(f=>quebra(f[1],w,9,'italic')),alt=hMax+Math.max(...legs.map(l=>l.length))*3.8+6;if(y+alt+(i+2>=a.length?alturaSigs(resto(n)):0)>FIM)nova();
+  else if(k==='fotos'){const sigsAqui=B.slice(n+1).some(x=>x[0]==='fotos')?0:alturaSigs(resto(n)),w=83,hMax=68,alt0=hMax+Math.max(...a.slice(0,2).map(f=>quebra(f[1],w,9,'italic').length))*3.8+6;cabe(alt0+8+(a.length<=2?sigsAqui:0));y+=2.5;fonte(10,'bold',AZUL);p.text(limpa(b).toUpperCase(),L,y);y+=5.5;
+    for(let i=0;i<a.length;i+=2){const par=a.slice(i,i+2),legs=par.map(f=>quebra(f[1],w,9,'italic')),alt=hMax+Math.max(...legs.map(l=>l.length))*3.8+6;if(y+alt+(i+2>=a.length?sigsAqui:0)>FIM)nova();
      par.forEach(([src,,id],j)=>{const m=p.getImageProperties(src),k=Math.min(w/m.width,hMax/m.height),iw=m.width*k,ih=m.height*k,x=L+j*(w+4);p.addImage(src,'JPEG',x+(w-iw)/2,y+(hMax-ih)/2,iw,ih,'f'+id,'FAST');fonte(9,'italic',MUDO);legs[j].forEach((l,q)=>p.text(l,x+w/2,y+hMax+4+q*3.8,{align:'center'}))});y+=alt}}
   else if(k==='tot'){cabe(a.length*5.2+3);a.forEach(x=>{const T=x[0].startsWith('TOTAL');if(T){risco(R-70,R,y-3.6,NAVY,.4);y+=1}fonte(T?13:10.5,T?'bold':'normal',T?NAVY:MUDO);p.text(limpa(x[0]),R-36,y,{align:'right'});p.text(limpa(x[1]),R-2,y,{align:'right'});y+=5.2});y+=2}
  });

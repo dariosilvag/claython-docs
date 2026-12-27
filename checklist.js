@@ -1,17 +1,16 @@
 'use strict';
 /* Checklist: cada orçamento, contrato ou proposta salvo vira um serviço acompanhado no dia a dia */
 let chkAberto='',chkPasso=1;
-const chkNota=new Set();
-const MAX_FOTOS=24;
+const chkNota=new Set(),chkGrupos=new Set([0]);
 const comoTexto=v=>String(v??'');
 const comoLista=v=>Array.isArray(v)?v:[];
 const limpaServ=s=>({
  titulo:comoTexto(s?.titulo),clienteNome:comoTexto(s?.clienteNome),clienteDoc:comoTexto(s?.clienteDoc),clienteEnd:comoTexto(s?.clienteEnd),clienteFone:comoTexto(s?.clienteFone),clienteEmail:comoTexto(s?.clienteEmail),
  local:comoTexto(s?.local),ref:comoTexto(s?.ref),problema:comoTexto(s?.problema),materiais:comoTexto(s?.materiais),
- itens:comoLista(s?.itens).map(i=>({t:comoTexto(i?.t),feito:!!i?.feito,obs:comoTexto(i?.obs)})),
+ itens:comoLista(s?.itens).map(i=>({id:typeof i?.id==='string'&&/^[a-z0-9]+$/i.test(i.id)?i.id:uid(),t:comoTexto(i?.t),feito:!!i?.feito,obs:comoTexto(i?.obs)})),
  notas:comoTexto(s?.notas||comoLista(s?.diario).map(x=>x?.txt).filter(Boolean).join('\n')),
  assin:assinOk(s?.assin?.img)?{img:s.assin.img,nome:comoTexto(s.assin.nome),doc:comoTexto(s.assin.doc),quando:comoTexto(s.assin.quando),base:comoTexto(s.assin.base)}:null,
- fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg)})).slice(0,MAX_FOTOS),
+ fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg),item:comoTexto(f.item)})).slice(0,MAX_FOTOS),
  relId:comoTexto(s?.relId),oculto:!!s?.oculto,criado:+s?.criado||Date.now()
 });
 /* documentos derivados um do outro (orçamento que virou contrato) contam como um serviço só */
@@ -70,14 +69,27 @@ function passoMarcar(s){
  <details class="card"><summary>Mais detalhes do serviço</summary>${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('local','Local',s.local)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label><button class="o del" data-a="chkOcultar">Tirar da lista</button></details>
  <button class="b grande" data-a="chkPasso" data-v="2">Continuar para as fotos</button>`;
 }
+/* as fotos ficam dentro de cada serviço: antes, durante e depois */
+const nomeItem=(s,i)=>s.itens[i].t.trim()||'Serviço '+(i+1);
+const fotosSoltas=s=>s.fotos.some(f=>!s.itens.some(i=>i.id===f.item));
+function grupoFotos(s,i){
+ const id=i<0?null:s.itens[i].id,daqui=s.fotos.map((x,n)=>[x,n]).filter(([x])=>id?x.item===id:!s.itens.some(it=>it.id===x.item));
+ const aberto=chkGrupos.has(i)||!s.itens.length,qtd=f=>daqui.filter(([x])=>x.fase===f).length,nome=i<0?(s.itens.length?'Outras fotos':'Fotos do serviço'):nomeItem(s,i);
+ return`<div class="card"><button class="grupo" data-a="chkGrupo" data-v="${i}" aria-expanded="${aberto}"><span><b>${esc(nome)}</b><span class="mu">${Object.entries(FASES).map(([f,r])=>`${r}: ${qtd(f)}`).join(' · ')}</span></span><span class="seta">${ico(aberto?'menos':'mais',20)}</span></button>${aberto?Object.entries(FASES).map(([f,rot])=>`<div class="fase">${i<0&&s.itens.length?`<h3>${rot}</h3>`:`<label class="foto-btn">${ico('posts',22)}<span>Foto ${f==='durante'?'':'de '}${rot.toLowerCase()}</span><input type="file" data-sup="${f}" data-si="${i}" accept="image/*" multiple></label>`}<div class="fotos">${daqui.filter(([x])=>x.fase===f).map(([x,n])=>`<figure>${FOTOS[x.id]?`<img src="${FOTOS[x.id]}" alt="${esc(nome)}, ${rot}">`:'<p class="mu">Carregando foto…</p>'}<input data-sl="${n}" value="${esc(x.leg)}" placeholder="O que mostra" aria-label="Descrição da foto"><button class="o del" data-a="chkRmFoto" data-v="${n}">Tirar foto</button></figure>`).join('')}</div></div>`).join(''):''}</div>`;
+}
 function passoFotos(s){
- const fotos=f=>s.fotos.map((x,i)=>[x,i]).filter(([x])=>x.fase===f);
- return`<div class="card"><h2>Fotos do serviço</h2>${Object.entries(FASES).map(([f,rot])=>`<label class="foto-btn">${ico('posts',22)}<span>Foto de ${rot.toLowerCase()}</span><input type="file" data-sup="${f}" accept="image/*" multiple></label>${fotos(f).length?`<div class="fotos">${fotos(f).map(([x,i])=>`<figure>${FOTOS[x.id]?`<img src="${FOTOS[x.id]}" alt="${rot}: foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}<input data-sl="${i}" value="${esc(x.leg)}" placeholder="O que mostra" aria-label="Descrição da foto ${i+1}"><button class="o del" data-a="chkRmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div>`:''}`).join('')}</div>
+ return`<p class="mu">Toque no serviço para abrir as fotos de antes, durante e depois.</p>${s.itens.map((_,i)=>grupoFotos(s,i)).join('')}${fotosSoltas(s)||!s.itens.length?grupoFotos(s,-1):''}
  <button class="b grande" data-a="chkPasso" data-v="3">Continuar para a assinatura</button>`;
+}
+/* no relatório as fotos seguem a ordem dos serviços do checklist */
+function fotosDoRel(s){
+ const r=[];s.itens.forEach((it,i)=>{for(const f of s.fotos)if(f.item===it.id)r.push({id:f.id,fase:f.fase,leg:f.leg,serv:nomeItem(s,i)})});
+ for(const f of s.fotos)if(!s.itens.some(it=>it.id===f.item))r.push({id:f.id,fase:f.fase,leg:f.leg,serv:''});
+ return r;
 }
 function passoAssinar(s){
  const itens=s.itens.filter(i=>i.feito&&i.t.trim()),falta=totalItens(s)-itens.length;
- const resumo=`<div class="card"><h2>Confira com o contratante</h2><p><b>${esc(s.titulo)}</b></p>${itens.length?`<ul class="feito">${itens.map(i=>`<li>${esc(i.t)}${i.obs.trim()?`<div class="mu">${esc(i.obs)}</div>`:''}</li>`).join('')}</ul>`:'<p class="erro">Nenhum item marcado. Volte e marque o que foi feito.</p>'}${s.materiais.trim()?`<p class="mu">Materiais: ${esc(linhas(s.materiais).join(', '))}</p>`:''}${s.notas.trim()?`<p class="mu">Observações: ${esc(s.notas)}</p>`:''}<p class="mu">${falta?`${falta} item(ns) sem marcar não entram. `:''}${s.fotos.length} foto(s).</p></div>`;
+ const resumo=`<div class="card"><h2>Confira com o contratante</h2><p><b>${esc(s.titulo)}</b></p>${itens.length?`<ul class="feito">${itens.map(i=>`<li>${esc(i.t)}${i.obs.trim()?`<div class="mu">${esc(i.obs)}</div>`:''}</li>`).join('')}</ul>`:'<p class="erro">Nenhum item marcado. Volte e marque o que foi feito.</p>'}${s.materiais.trim()?`<p class="mu">Materiais: ${esc(linhas(s.materiais).join(', '))}</p>`:''}${s.notas.trim()?`<p class="mu">Observações: ${esc(s.notas)}</p>`:''}<p class="mu">${falta?`${falta} item(ns) sem marcar não entram. `:''}${fotosDoRel(s).length} foto(s).</p></div>`;
  if(!itens.length)return resumo+'<button class="b grande" data-a="chkPasso" data-v="1">Voltar para marcar</button>';
  if(assinado(s))return resumo+`<div class="card"><h2>Assinado</h2><img class="assin" src="${esc(s.assin.img)}" alt="Assinatura do contratante"><p>${esc(s.assin.nome)}${s.assin.doc?'<br>CPF/RG: '+esc(s.assin.doc):''}<br><span class="mu">${esc(s.assin.quando)}</span></p><button class="b grande" data-a="chkEnviar" data-v="zap">Enviar pelo WhatsApp</button><button class="o grande" data-a="chkEnviar" data-v="pdf">Baixar PDF</button><button class="o grande" data-a="chkEnviar" data-v="ver">Conferir ou editar o relatório</button><button class="o del grande" data-a="chkReassinar">Refazer assinatura</button></div>`;
  return resumo+`<div class="card"><h2>Assinatura do contratante</h2>${s.assin?'<p class="erro">O checklist mudou depois da assinatura. Peça para assinar de novo.</p>':''}<label>Nome completo de quem assina<input id="chkQuem" value="${esc(s.assin?.nome||'')}" autocomplete="off" autocapitalize="words"></label><label>CPF ou RG<input id="chkDocQuem" value="${esc(s.assin?.doc||'')}" autocomplete="off"></label><p class="mu">Assine com o dedo no quadro:</p><canvas id="pad" width="900" height="420"></canvas><button class="o" data-a="limparPad">Limpar</button><button class="b grande" data-a="chkAssinar">Assinar e gerar relatório</button><button class="o grande" data-a="chkEnviar" data-v="ver">Gerar sem assinatura</button></div>`;
@@ -96,18 +108,19 @@ async function geraRelatorio(k){
  const linha=t=>t.trim().replace(/\s*\n\s*/g,' '),a=assinado(s)?s.assin:null;
  Object.assign(o,{ed:{},clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo.trim()||itens[0].t,relProblema:s.problema,
   relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,relDiario:s.notas,
-  fotos:structuredClone(s.fotos),origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliDoc:a?.doc||'',assinCliData:a?.quando||''});
+  fotos:fotosDoRel(s),origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliDoc:a?.doc||'',assinCliData:a?.quando||''});
  o.assinCliBase=a?baseRel(o):'';
  D=o;lsSet(DR,D);
  if(!await carregaFotosRel(o)){msg('Algumas fotos não carregaram. Confira a internet e tente de novo.');return false}
  if(!await salvarDoc())return false;
  s.relId=o.id;pegaServ(k).relId=o.id;await salvaServ(k);return true;
 }
-async function abreServ(k){chkAberto=k;chkPasso=1;chkNota.clear();render();scrollTo(0,0);await carregaFotosRel(servicos()[k]);if(chkAberto===k&&tab==='chk'&&chkPasso===2&&!document.activeElement?.matches('input,textarea'))render()}
-async function addFotosServ(k,arqs,fase){
+async function abreServ(k){chkAberto=k;chkPasso=1;chkNota.clear();chkGrupos.clear();chkGrupos.add(0);render();scrollTo(0,0);await carregaFotosRel(servicos()[k]);if(chkAberto===k&&tab==='chk'&&chkPasso===2&&!document.activeElement?.matches('input,textarea'))render()}
+async function addFotosServ(k,arqs,fase,n){
+ const item=pegaServ(k).itens[n]?.id||'';
  for(const a of arqs){
-  if(pegaServ(k).fotos.length>=MAX_FOTOS){msg(`Cada serviço leva até ${MAX_FOTOS} fotos.`);break}
-  try{msg('Enviando foto…');const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;pegaServ(k).fotos.push({id,fase,leg:''});await salvaServ(k);msg('Foto adicionada.')}
+  if(pegaServ(k).fotos.length>=MAX_FOTOS){msg(`Cada obra leva até ${MAX_FOTOS} fotos.`);break}
+  try{msg('Enviando foto…');const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;pegaServ(k).fotos.push({id,fase,leg:'',item});await salvaServ(k);msg('Foto adicionada.')}
   catch{msg('Não consegui adicionar uma das fotos.')}
  }
  if(chkAberto===k&&tab==='chk')render();
@@ -133,10 +146,11 @@ async function acaoChk(a,v){
   if(!await geraRelatorio(k))return true;
   if(v==='ver'){tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' salvo. Confira à vontade.')}else await gera(v);
   return true}
- if(a==='chkAdd'){const t=$('#chkItem').value.trim();if(!t){msg('Escreva o que foi feito.');return true}s.itens.push({t,feito:true,obs:''})}
+ if(a==='chkAdd'){const t=$('#chkItem').value.trim();if(!t){msg('Escreva o que foi feito.');return true}s.itens.push({id:uid(),t,feito:true,obs:''})}
  else if(a==='chkMarca')s.itens[v].feito=!s.itens[v].feito;
  else if(a==='chkNota'){chkNota.has(+v)?chkNota.delete(+v):chkNota.add(+v);render();if(chkNota.has(+v))$(`[data-so="${v}"]`)?.focus();return true}
- else if(a==='chkRm'){s.itens.splice(+v,1);chkNota.clear()}
+ else if(a==='chkRm'){s.itens.splice(+v,1);chkNota.clear();chkGrupos.clear()}
+ else if(a==='chkGrupo'){chkGrupos.has(+v)?chkGrupos.delete(+v):chkGrupos.add(+v);render();return true}
  else if(a==='chkRmFoto')s.fotos.splice(+v,1);
  else if(a==='chkReassinar')s.assin=null;
  else if(a==='chkOcultar'){const b=$('[data-a=chkOcultar]');if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toque de novo';return true}s.oculto=true;chkAberto=''}
@@ -151,5 +165,5 @@ document.addEventListener('input',e=>{const t=e.target.dataset;if(!chkAberto||!C
  if(t.s!==undefined)s[t.s]=v;else if(t.so!==undefined)s.itens[t.so].obs=v;else s.fotos[t.sl].leg=v;});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='chkItem'){e.preventDefault();$('[data-a=chkAdd]').click()}});
 document.addEventListener('change',e=>{const el=e.target,t=el.dataset,k=chkAberto;if(!k)return;
- if(t.sup){const a=[...el.files];el.value='';addFotosServ(k,a,t.sup)}
+ if(t.sup){const a=[...el.files];el.value='';addFotosServ(k,a,t.sup,+t.si)}
  else if(CAMPOS_S.some(c=>t[c]!==undefined))salvaServ(k)});
