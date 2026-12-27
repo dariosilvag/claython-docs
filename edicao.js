@@ -55,7 +55,7 @@ function fotoExemplo(fase){
  for(let i=0;i<6;i++)ret(460,260+i*28,140,12,'#8a97a0',6);
  if(fase==='antes')for(let i=0;i<70;i++)bola(180+(i*137)%440,160+(i*89)%300,4+(i%5)*3,'#6e604a88');
  if(fase==='durante'){ret(600,330,46,190,'#e0a030',14);ret(586,296,74,56,'#5b6670',12);ret(80,430,150,80,'#b23b3b',12);ret(120,410,70,26,'#5b6670',8)}
- ret(24,24,330,54,'#06283D',12);g.fillStyle='#fff';g.font='700 28px system-ui,sans-serif';g.fillText('Foto de exemplo · '+FASES[fase],44,61);
+ const rot='Foto de exemplo · '+FASES[fase];g.font='700 28px system-ui,sans-serif';ret(24,24,g.measureText(rot).width+40,54,'#06283D',12);g.fillStyle='#fff';g.fillText(rot,44,61);
  return c.toDataURL('image/jpeg',.85);
 }
 function exemplo(tipo){
