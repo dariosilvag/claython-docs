@@ -360,6 +360,11 @@ document.addEventListener('change',async e=>{
   if(db?.parcelas)await restauraLanc(j.lanc);await restauraFotos(j.fotos);
   if(j.empresa)await salvarEmpresa({...EMP,...j.empresa});if(assinOk(j.assinatura))await salvarAssin(j.assinatura);msg('Backup restaurado.');render()}catch{msg('Arquivo de backup inválido ou restauração incompleta.')}
 });
+/* salva o documento e gera o arquivo pedido */
+async function gera(a){if(await salvarDoc()){
+    if(D.tipo==='rel'&&!await carregaFotosRel(D)){render();msg('Não consegui carregar todas as fotos. Confira a internet e tente de novo.')}
+    else{const ext={pdf:'.pdf',word:'.docx',pptx:'.pptx',zap:'.pdf'}[a],n=`${D.numero} ${D.tipo==='apr'?D.clienteNome||D.aprServico:D.semCliente?'em branco':D.clienteNome}`.normalize('NFD').replace(/[^\w -]/g,'').trim().slice(0,70)+ext;
+     msg('Gerando arquivo…');try{const blob=a==='word'?await wordDoc(blocos(D)):a==='pptx'?await pptxSlides(D):D.tipo==='apr'?await pdfSlides(D):pdf(blocos(D)).output('blob');render();if(a==='zap'){telaEnvio(structuredClone(D),blob,n);if(avisoParcelas())msg(avisoParcelas().trim())}else if(await baixar(n,blob))msg('Arquivo gerado: '+n+'.'+avisoParcelas())}catch(x){console.error(x);msg('Não consegui gerar o arquivo. Confira a internet e tente de novo.')}}}}
 let ocupado=false;
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;if(a==='aba'){tab=v;if(v==='chk')chkAberto='';render();return}if(ocupado)return;ocupado=true;
@@ -396,10 +401,7 @@ document.addEventListener('click',async e=>{
   else if(a==='originalTxt'){D.ed={};lsSet(DR,D);if(S.documentos[D.id])await salvarDoc();await mostraPrevia()}
   else if(a==='modVer'){modTipo=v;render()}
   else if(a==='modNovo'){D=novo(modTipo);lsSet(DR,D);tab='doc';render()}
-  else if(a==='pdf'||a==='word'||a==='pptx'||a==='zap'){if(await salvarDoc()){
-    if(D.tipo==='rel'&&!await carregaFotosRel(D)){render();msg('Não consegui carregar todas as fotos. Confira a internet e tente de novo.')}
-    else{const ext={pdf:'.pdf',word:'.docx',pptx:'.pptx',zap:'.pdf'}[a],n=`${D.numero} ${D.tipo==='apr'?D.clienteNome||D.aprServico:D.semCliente?'em branco':D.clienteNome}`.normalize('NFD').replace(/[^\w -]/g,'').trim().slice(0,70)+ext;
-     msg('Gerando arquivo…');try{const blob=a==='word'?await wordDoc(blocos(D)):a==='pptx'?await pptxSlides(D):D.tipo==='apr'?await pdfSlides(D):pdf(blocos(D)).output('blob');render();if(a==='zap'){telaEnvio(structuredClone(D),blob,n);if(avisoParcelas())msg(avisoParcelas().trim())}else if(await baixar(n,blob))msg('Arquivo gerado: '+n+'.'+avisoParcelas())}catch(x){console.error(x);msg('Não consegui gerar o arquivo. Confira a internet e tente de novo.')}}}}
+  else if(a==='pdf'||a==='word'||a==='pptx'||a==='zap'){await gera(a)}
   else if(a==='derivar'){if(await salvarDoc())derivar(v)}
   else if(a==='abrir'){D=normaliza(structuredClone(S.documentos[v]));lsSet(DR,D);tab='doc';render();if(D.tipo==='rel'){const d=D;await carregaFotosRel(d);if(D===d&&tab==='doc')render()}}
   else if(a==='usar'){const c=S.clientes[v];D=novo('orc');Object.assign(D,{clienteNome:c.nome,clienteDoc:c.doc,clienteEnd:c.end,clienteFone:c.fone,clienteEmail:c.email});tab='doc';render()}

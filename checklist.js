@@ -1,6 +1,7 @@
 'use strict';
 /* Checklist: cada orçamento, contrato ou proposta salvo vira um serviço acompanhado no dia a dia */
-let chkAberto='';
+let chkAberto='',chkPasso=1;
+const chkNota=new Set();
 const MAX_FOTOS=24;
 const comoTexto=v=>String(v??'');
 const comoLista=v=>Array.isArray(v)?v:[];
@@ -8,7 +9,8 @@ const limpaServ=s=>({
  titulo:comoTexto(s?.titulo),clienteNome:comoTexto(s?.clienteNome),clienteDoc:comoTexto(s?.clienteDoc),clienteEnd:comoTexto(s?.clienteEnd),clienteFone:comoTexto(s?.clienteFone),clienteEmail:comoTexto(s?.clienteEmail),
  local:comoTexto(s?.local),ref:comoTexto(s?.ref),problema:comoTexto(s?.problema),materiais:comoTexto(s?.materiais),
  itens:comoLista(s?.itens).map(i=>({t:comoTexto(i?.t),feito:!!i?.feito,obs:comoTexto(i?.obs)})),
- diario:comoLista(s?.diario).map(x=>({data:comoTexto(x?.data),txt:comoTexto(x?.txt)})),
+ notas:comoTexto(s?.notas||comoLista(s?.diario).map(x=>x?.txt).filter(Boolean).join('\n')),
+ assin:assinOk(s?.assin?.img)?{img:s.assin.img,nome:comoTexto(s.assin.nome),quando:comoTexto(s.assin.quando),base:comoTexto(s.assin.base)}:null,
  fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg)})).slice(0,MAX_FOTOS),
  relId:comoTexto(s?.relId),oculto:!!s?.oculto,criado:+s?.criado||Date.now()
 });
@@ -45,44 +47,63 @@ const totalItens=s=>s.itens.filter(i=>i.t.trim()).length;
 function situacaoServ(s){
  if(S.documentos[s.relId])return'Relatório gerado';
  const f=feitos(s),n=totalItens(s);
- return n&&f===n?'Concluído':f||s.diario.length||s.fotos.length?'Em andamento':'A fazer';
+ return n&&f===n?'Concluído':f||s.notas||s.fotos.length?'Em andamento':'A fazer';
 }
 const barra=s=>`<span class="prog"><i style="width:${totalItens(s)?Math.round(feitos(s)/totalItens(s)*100):0}%"></i></span><span class="mu">${feitos(s)} de ${totalItens(s)} feitos · ${situacaoServ(s)}</span>`;
+/* a assinatura vale para o que estava escrito na hora: se mudar, precisa assinar de novo */
+const baseServ=s=>JSON.stringify([s.titulo.trim(),s.clienteNome.trim(),s.itens.filter(i=>i.feito&&i.t.trim()).map(i=>[i.t.trim(),i.obs.trim()]),s.materiais.trim(),s.notas.trim()]);
+const assinado=s=>!!s.assin&&s.assin.base===baseServ(s);
 
 function telaChk(){
  if(chkAberto){const s=servicos()[chkAberto];if(s)return telaServ(chkAberto,s);chkAberto=''}
  const todos=Object.entries(servicos()).filter(([,s])=>!s.oculto).sort((a,b)=>(situacaoServ(a[1])==='Relatório gerado')-(situacaoServ(b[1])==='Relatório gerado')||b[1].criado-a[1].criado);
  const ocultos=Object.entries(S.servicos).filter(([,s])=>s.oculto);
- return`<div class="card"><h2>Checklist dos serviços</h2><p class="mu">Todo orçamento, contrato ou proposta que você salva aparece aqui.</p>${todos.map(([k,s])=>`<div class="lst"><div style="flex:1 1 200px;min-width:0"><b>${esc(s.titulo||'Serviço sem nome')}</b><div class="mu">${esc([s.clienteNome||'(sem cliente)',s.ref].filter(Boolean).join(' · '))}</div>${barra(s)}</div><div class="row"><button class="b" data-a="chkAbrir" data-v="${esc(k)}">Abrir</button></div></div>`).join('')||'<p class="mu">Nenhum serviço ainda. Salve um orçamento ou crie um serviço abaixo.</p>'}</div>
- <div class="card"><h2>Novo serviço</h2><label>Qual é o serviço<input id="chkNome" placeholder="ex.: Manutenção da câmara frigorífica"></label><label>Cliente<input id="chkCli" list="dlCli"></label><button class="b" data-a="chkNovo">Criar serviço</button><datalist id="dlCli"></datalist></div>
- ${ocultos.length?`<div class="card"><h2>Tirados da lista</h2>${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</div>`:''}`;
+ return`<div class="card"><h2>Checklist dos serviços</h2><p class="mu">Toque no serviço para começar.</p>${todos.map(([k,s])=>`<button class="serv" data-a="chkAbrir" data-v="${esc(k)}"><b>${esc(s.titulo||'Serviço sem nome')}</b><span class="mu">${esc([s.clienteNome||'(sem cliente)',s.ref].filter(Boolean).join(' · '))}</span>${barra(s)}</button>`).join('')||'<p class="mu">Nenhum serviço ainda. Salve um orçamento ou crie um abaixo.</p>'}</div>
+ <details class="card"><summary>Criar um serviço sem orçamento</summary><label>Qual é o serviço<input id="chkNome" placeholder="ex.: Manutenção da câmara frigorífica"></label><label>Cliente<input id="chkCli" list="dlCli"></label><button class="b" data-a="chkNovo">Criar serviço</button></details><datalist id="dlCli"></datalist>
+ ${ocultos.length?`<details class="card"><summary>Tirados da lista (${ocultos.length})</summary>${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</details>`:''}`;
 }
 const cs=(k,rot,v,ph='')=>`<label>${rot}<input data-s="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
-function telaServ(k,s){
+function passoMarcar(s){
+ return`<div class="card"><h2>O que foi feito</h2><p class="mu">Toque no item quando terminar.</p>${s.itens.map((it,i)=>`<div class="tarefa"><div class="linha"><button class="marca${it.feito?' on':''}" data-a="chkMarca" data-v="${i}" aria-pressed="${it.feito}"><span class="bola">${it.feito?ico('certo',18):''}</span><span>${esc(it.t||'Item sem nome')}</span></button><button class="o mais" data-a="chkNota" data-v="${i}" aria-label="Detalhar ${esc(it.t)}">${ico('caneta',18)}</button></div>${chkNota.has(i)||it.obs?`<textarea data-so="${i}" rows="2" placeholder="Detalhe o que foi feito" aria-label="Detalhe">${esc(it.obs)}</textarea>${chkNota.has(i)?`<button class="o del" data-a="chkRm" data-v="${i}">Remover item</button>`:''}`:''}</div>`).join('')}
+ <div class="linha" style="margin-top:10px"><input id="chkItem" placeholder="Outra coisa que foi feita" aria-label="Novo item" enterkeyhint="done"><button class="b" data-a="chkAdd">Incluir</button></div></div>
+ <div class="card"><label>Observações (se quiser)<textarea data-s="notas" rows="3" placeholder="ex.: cliente pediu para voltar na sexta">${esc(s.notas)}</textarea></label></div>
+ <details class="card"><summary>Mais detalhes do serviço</summary>${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('local','Local',s.local)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label><button class="o del" data-a="chkOcultar">Tirar da lista</button></details>
+ <button class="b grande" data-a="chkPasso" data-v="2">Continuar para as fotos</button>`;
+}
+function passoFotos(s){
  const fotos=f=>s.fotos.map((x,i)=>[x,i]).filter(([x])=>x.fase===f);
+ return`<div class="card"><h2>Fotos do serviço</h2>${Object.entries(FASES).map(([f,rot])=>`<label class="foto-btn">${ico('posts',22)}<span>Foto de ${rot.toLowerCase()}</span><input type="file" data-sup="${f}" accept="image/*" multiple></label>${fotos(f).length?`<div class="fotos">${fotos(f).map(([x,i])=>`<figure>${FOTOS[x.id]?`<img src="${FOTOS[x.id]}" alt="${rot}: foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}<input data-sl="${i}" value="${esc(x.leg)}" placeholder="O que mostra" aria-label="Descrição da foto ${i+1}"><button class="o del" data-a="chkRmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div>`:''}`).join('')}</div>
+ <button class="b grande" data-a="chkPasso" data-v="3">Continuar para a assinatura</button>`;
+}
+function passoAssinar(s){
+ const itens=s.itens.filter(i=>i.feito&&i.t.trim()),falta=totalItens(s)-itens.length;
+ const resumo=`<div class="card"><h2>Confira com o contratante</h2><p><b>${esc(s.titulo)}</b></p>${itens.length?`<ul class="feito">${itens.map(i=>`<li>${esc(i.t)}${i.obs.trim()?`<div class="mu">${esc(i.obs)}</div>`:''}</li>`).join('')}</ul>`:'<p class="erro">Nenhum item marcado. Volte e marque o que foi feito.</p>'}${s.materiais.trim()?`<p class="mu">Materiais: ${esc(linhas(s.materiais).join(', '))}</p>`:''}${s.notas.trim()?`<p class="mu">Observações: ${esc(s.notas)}</p>`:''}<p class="mu">${falta?`${falta} item(ns) sem marcar não entram. `:''}${s.fotos.length} foto(s).</p></div>`;
+ if(!itens.length)return resumo+'<button class="b grande" data-a="chkPasso" data-v="1">Voltar para marcar</button>';
+ if(assinado(s))return resumo+`<div class="card"><h2>Assinado</h2><img class="assin" src="${esc(s.assin.img)}" alt="Assinatura do contratante"><p>${esc(s.assin.nome)}<br><span class="mu">${esc(s.assin.quando)}</span></p><button class="b grande" data-a="chkEnviar" data-v="zap">Enviar pelo WhatsApp</button><button class="o grande" data-a="chkEnviar" data-v="pdf">Baixar PDF</button><button class="o grande" data-a="chkEnviar" data-v="ver">Conferir ou editar o relatório</button><button class="o del grande" data-a="chkReassinar">Refazer assinatura</button></div>`;
+ return resumo+`<div class="card"><h2>Assinatura do contratante</h2>${s.assin?'<p class="erro">O checklist mudou depois da assinatura. Peça para assinar de novo.</p>':''}<label>Nome de quem assina<input id="chkQuem" value="${esc(s.clienteNome)}" autocomplete="off"></label><p class="mu">Assine com o dedo no quadro:</p><canvas id="pad" width="900" height="420"></canvas><button class="o" data-a="limparPad">Limpar</button><button class="b grande" data-a="chkAssinar">Assinar e gerar relatório</button><button class="o grande" data-a="chkEnviar" data-v="ver">Gerar sem assinatura</button></div>`;
+}
+function telaServ(k,s){
  return`<button class="o limpa" data-a="chkLista" style="margin:0 0 12px">Voltar para a lista</button>
- <div class="card"><h2>Serviço</h2>${cs('titulo','Qual é o serviço',s.titulo)}<div class="g2">${cs('clienteNome','Cliente',s.clienteNome)}${cs('local','Local',s.local)}</div><label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label>${barra(s)}</div>
- <div class="card"><h2>Checklist</h2>${s.itens.map((it,i)=>`<div class="item"><div class="chk"><input type="checkbox" data-sc="${i}"${it.feito?' checked':''} aria-label="Feito"><input data-st-i="${i}" value="${esc(it.t)}" placeholder="O que precisa ser feito" aria-label="Item" style="flex:1;width:auto;height:auto;margin:0"></div><label>O que foi feito<textarea data-so="${i}" rows="2" placeholder="Detalhe, se quiser">${esc(it.obs)}</textarea></label><button class="o del" data-a="chkRm" data-v="${i}">Remover</button></div>`).join('')}<div class="chips" style="margin-top:10px">${RAPIDOS.map(r=>`<button class="o" data-a="chkRapido" data-v="${r}">+ ${r}</button>`).join('')}</div><button class="o" data-a="chkAdd">+ Item</button></div>
- <div class="card"><h2>Anotações do dia</h2>${s.diario.map((x,i)=>`<div class="item"><label>Data<input type="date" data-dd="${i}" value="${esc(x.data)}"></label><label>O que está sendo feito<textarea data-dt="${i}" rows="3">${esc(x.txt)}</textarea></label><button class="o del" data-a="chkRmDia" data-v="${i}">Remover anotação</button></div>`).join('')}<button class="o" data-a="chkDia">+ Anotação de hoje</button></div>
- <div class="card"><h2>Fotos</h2>${Object.entries(FASES).map(([f,rot])=>`<div class="fase"><h3>${rot}</h3><div class="fotos">${fotos(f).map(([x,i])=>`<figure>${FOTOS[x.id]?`<img src="${FOTOS[x.id]}" alt="${rot}: foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}<input data-sl="${i}" value="${esc(x.leg)}" placeholder="O que a foto mostra" aria-label="Descrição da foto ${i+1}"><button class="o del" data-a="chkRmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div><label class="o envia">+ Foto de ${rot.toLowerCase()}<input type="file" data-sup="${f}" accept="image/*" multiple></label></div>`).join('')}</div>
- <div class="card"><h2>Materiais usados</h2><label>Um por linha<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label></div>
- <div class="card"><h2>Relatório de entrega</h2><p class="mu">Leva os itens marcados, as anotações, os materiais e as fotos.</p><div class="row"><button class="b" data-a="chkGerar">${S.documentos[s.relId]?'Atualizar relatório':'Gerar relatório de entrega'}</button>${S.documentos[s.relId]?`<button class="o" data-a="abrir" data-v="${esc(s.relId)}">Abrir o salvo</button>`:''}<button class="o del" data-a="chkOcultar">Tirar da lista</button></div></div>`;
+ <div class="card"><b>${esc(s.titulo||'Serviço sem nome')}</b><div class="mu">${esc([s.clienteNome,s.ref].filter(Boolean).join(' · '))}</div>${barra(s)}</div>
+ <div class="sub">${['Marcar','Fotos','Assinar'].map((r,i)=>`<button class="${chkPasso===i+1?'on':''}" data-a="chkPasso" data-v="${i+1}">${i+1}. ${r}</button>`).join('')}</div>
+ ${[passoMarcar,passoFotos,passoAssinar][chkPasso-1](s)}`;
 }
-function geraRelatorio(k){
+/* monta o relatório com o que está no checklist e já salva */
+async function geraRelatorio(k){
  const s=pegaServ(k),itens=s.itens.filter(i=>i.feito&&i.t.trim());
- if(!itens.length){msg('Marque no checklist pelo menos um item feito.');return}
+ if(!itens.length){msg('Marque no checklist pelo menos um item feito.');return false}
  const antigo=S.documentos[s.relId],o=antigo?normaliza(structuredClone(antigo)):novo('rel');
- const linha=t=>t.trim().replace(/\s*\n\s*/g,' ');
- Object.assign(o,{ed:{},clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo||itens[0].t,relProblema:s.problema,
-  relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,
-  relDiario:[...s.diario].filter(x=>x.txt.trim()).sort((a,b)=>a.data.localeCompare(b.data)).map(x=>(x.data?dt(x.data)+': ':'')+linha(x.txt)).join('\n'),
-  fotos:structuredClone(s.fotos),origem:k});
- D=o;s.relId=o.id;salvaServ(k);lsSet(DR,D);tab='doc';render();scrollTo(0,0);
- const falta=totalItens(s)-itens.length;
- msg('Relatório preenchido. Confira e toque em Salvar.'+(falta?` ${falta} item(ns) sem marcar ficaram de fora.`:''));
- carregaFotosRel(o).then(()=>{if(D===o&&tab==='doc')render()});
+ const linha=t=>t.trim().replace(/\s*\n\s*/g,' '),a=assinado(s)?s.assin:null;
+ Object.assign(o,{ed:{},clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo.trim()||itens[0].t,relProblema:s.problema,
+  relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,relDiario:s.notas,
+  fotos:structuredClone(s.fotos),origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliData:a?.quando||''});
+ o.assinCliBase=a?baseRel(o):'';
+ D=o;lsSet(DR,D);
+ if(!await carregaFotosRel(o)){msg('Algumas fotos não carregaram. Confira a internet e tente de novo.');return false}
+ if(!await salvarDoc())return false;
+ s.relId=o.id;pegaServ(k).relId=o.id;await salvaServ(k);return true;
 }
-async function abreServ(k){chkAberto=k;render();scrollTo(0,0);await carregaFotosRel(servicos()[k]);if(chkAberto===k&&tab==='chk'&&!document.activeElement?.matches('input,textarea'))render()}
+async function abreServ(k){chkAberto=k;chkPasso=1;chkNota.clear();render();scrollTo(0,0);await carregaFotosRel(servicos()[k]);if(chkAberto===k&&tab==='chk'&&chkPasso===2&&!document.activeElement?.matches('input,textarea'))render()}
 async function addFotosServ(k,arqs,fase){
  for(const a of arqs){
   if(pegaServ(k).fotos.length>=MAX_FOTOS){msg(`Cada serviço leva até ${MAX_FOTOS} fotos.`);break}
@@ -91,6 +112,7 @@ async function addFotosServ(k,arqs,fase){
  }
  if(chkAberto===k&&tab==='chk')render();
 }
+const irPasso=n=>{chkPasso=n;render();scrollTo(0,0)};
 async function acaoChk(a,v){
  const k=chkAberto;
  if(a==='chkAbrir'){abreServ(v);return true}
@@ -98,27 +120,35 @@ async function acaoChk(a,v){
  if(a==='chkNovo'){const t=$('#chkNome').value.trim(),c=$('#chkCli').value.trim();if(!t){msg('Diga qual é o serviço.');return true}
   const id=uid(),x=Object.values(S.clientes).find(y=>y.nome===c);S.servicos[id]=limpaServ({titulo:t,clienteNome:c,clienteDoc:x?.doc,clienteEnd:x?.end,clienteFone:x?.fone,clienteEmail:x?.email,itens:[{t}]});await salvaServ(id);abreServ(id);return true}
  if(a==='chkVoltar'){pegaServ(v).oculto=false;await salvaServ(v);render();return true}
- if(a==='chkGerar'){geraRelatorio(k);return true}
  if(!/^chk/.test(a))return false;
  const s=pegaServ(k);if(!s)return true;
- if(a==='chkAdd')s.itens.push({t:'',feito:false,obs:''});
- else if(a==='chkRapido'){if(!s.itens.some(i=>i.t===v))s.itens.push({t:v,feito:false,obs:''})}
- else if(a==='chkRm')s.itens.splice(+v,1);
- else if(a==='chkDia')s.diario.push({data:hoje(),txt:''});
- else if(a==='chkRmDia')s.diario.splice(+v,1);
+ if(a==='chkPasso'){irPasso(+v);if(+v>1){await carregaFotosRel(s);if(chkPasso===2)render()}return true}
+ if(a==='chkAssinar'){const c=$('#pad'),nome=$('#chkQuem').value.trim();
+  if(!nome){msg('Escreva o nome de quem está assinando.');return true}
+  const img=c.dataset.sujo?recorta(c,c.width,c.height):'';if(!assinOk(img)){msg('Falta a assinatura no quadro.');return true}
+  s.assin={img,nome,quando:'Assinado em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),base:baseServ(s)};
+  await salvaServ(k);if(await geraRelatorio(k))msg('Assinado. Relatório '+D.numero+' salvo.');render();return true}
+ if(a==='chkEnviar'){
+  if(!await geraRelatorio(k))return true;
+  if(v==='ver'){tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' salvo. Confira à vontade.')}else await gera(v);
+  return true}
+ if(a==='chkAdd'){const t=$('#chkItem').value.trim();if(!t){msg('Escreva o que foi feito.');return true}s.itens.push({t,feito:true,obs:''})}
+ else if(a==='chkMarca')s.itens[v].feito=!s.itens[v].feito;
+ else if(a==='chkNota'){chkNota.has(+v)?chkNota.delete(+v):chkNota.add(+v);render();if(chkNota.has(+v))$(`[data-so="${v}"]`)?.focus();return true}
+ else if(a==='chkRm'){s.itens.splice(+v,1);chkNota.clear()}
  else if(a==='chkRmFoto')s.fotos.splice(+v,1);
+ else if(a==='chkReassinar')s.assin=null;
  else if(a==='chkOcultar'){const b=$('[data-a=chkOcultar]');if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toque de novo';return true}s.oculto=true;chkAberto=''}
- await salvaServ(k);render();
- if(a==='chkAdd')[...document.querySelectorAll('[data-st-i]')].at(-1)?.focus();
- if(a==='chkDia')[...document.querySelectorAll('[data-dt]')].at(-1)?.focus();
- return true;
+ /* mostra na hora; grava em seguida */
+ const aberto=$('details[open]');render();if(aberto&&chkAberto)$('details').open=true;
+ salvaServ(k);return true;
 }
 /* guarda na memória enquanto digita; grava na nuvem ao sair do campo */
-const CAMPOS_S=['s','stI','so','dd','dt','sl'];
+const CAMPOS_S=['s','so','sl'];
 document.addEventListener('input',e=>{const t=e.target.dataset;if(!chkAberto||!CAMPOS_S.some(c=>t[c]!==undefined))return;
  const s=pegaServ(chkAberto),v=e.target.value;
- if(t.s!==undefined)s[t.s]=v;else if(t.stI!==undefined)s.itens[t.stI].t=v;else if(t.so!==undefined)s.itens[t.so].obs=v;else if(t.dd!==undefined)s.diario[t.dd].data=v;else if(t.dt!==undefined)s.diario[t.dt].txt=v;else s.fotos[t.sl].leg=v;});
+ if(t.s!==undefined)s[t.s]=v;else if(t.so!==undefined)s.itens[t.so].obs=v;else s.fotos[t.sl].leg=v;});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='chkItem'){e.preventDefault();$('[data-a=chkAdd]').click()}});
 document.addEventListener('change',e=>{const el=e.target,t=el.dataset,k=chkAberto;if(!k)return;
  if(t.sup){const a=[...el.files];el.value='';addFotosServ(k,a,t.sup)}
- else if(t.sc!==undefined){pegaServ(k).itens[t.sc].feito=el.checked;salvaServ(k);render()}
  else if(CAMPOS_S.some(c=>t[c]!==undefined))salvaServ(k)});
