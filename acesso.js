@@ -46,14 +46,14 @@ function sair(){try{sessionStorage.removeItem(SES)}catch{}location.reload()}
 
 const PASSOS=[
  ['doc','Bem-vindo','Este é o sistema da Claython Robert. Em poucos passos você conhece tudo o que ele faz. Os botões das áreas ficam no menu.'],
- ['emp','Empresa e assinatura','Na aba Empresa, confira os dados, preencha banco, agência e conta, e envie a foto da assinatura. Eles saem nos documentos.'],
- ['cli','Clientes','Cadastre cada cliente uma vez. No documento, toque em Selecionar cliente cadastrado.'],
- ['itens','Catálogo','Guarde os serviços e insumos com preço. No documento, toque em Escolher do catálogo.'],
- ['pdf','Documentos','Na aba Documento, escolha Orçamento, Contrato ou Recibo, preencha, veja a prévia e gere o PDF.'],
+ ['emp','Empresa e assinatura','Em Cadastros, toque em Empresa: confira os dados, preencha banco, agência e conta, e ative a assinatura com o código. Eles saem nos documentos.'],
+ ['cli','Clientes','Em Cadastros, cadastre cada cliente uma vez. No documento, toque em Selecionar cliente cadastrado.'],
+ ['itens','Catálogo','Em Cadastros, guarde os serviços e insumos com preço. No documento, toque em Escolher do catálogo.'],
+ ['pdf','Documentos','Em Documento, escolha Orçamento, Contrato ou Recibo, preencha, veja a prévia e gere o PDF.'],
  ['fin','Financeiro','Lance entradas e despesas, veja o saldo do mês e o que falta receber, com botão para cobrar no WhatsApp.'],
- ['ver','Apresentação comercial','Na aba Documento, toque em Apresentação para gerar os slides. Ajuste os textos, cadastre cases com até 2 fotos e marque os que combinam com o serviço que vai vender.'],
+ ['ver','Apresentação comercial','Em Documento, toque em Apresentação para gerar os slides. Ajuste os textos, cadastre cases com até 2 fotos e marque os que combinam com o serviço que vai vender.'],
  ['posts','Posts','Envie a foto de um serviço e baixe a arte pronta, com legenda para as redes sociais.'],
- ['hist','Histórico','Tudo o que você salva fica aqui para abrir de novo. Um orçamento vira contrato ou recibo.'],
+ ['hist','Histórico','Em Documento, toque em Salvos: tudo o que você salva fica ali para abrir de novo. Um orçamento vira contrato ou recibo.'],
  ['cfg','Configurações','No botão de engrenagem ficam a aparência, os padrões dos documentos e a cópia de segurança. Baixe o backup de vez em quando.']
 ];
 function tutorial(){
