@@ -44,7 +44,7 @@ const PASSOS=[
  ['emp','Empresa e assinatura','Em Cadastros, toque em Empresa: confira os dados, preencha banco, agência e conta, e confira a assinatura. Eles saem nos documentos.'],
  ['cli','Clientes','Em Cadastros, cadastre cada cliente uma vez. No documento, toque em Selecionar cliente cadastrado.'],
  ['itens','Catálogo','Em Cadastros, guarde os serviços e insumos com preço. No documento, toque em Escolher do catálogo.'],
- ['pdf','Documentos','Em Documento, escolha Orçamento, Contrato, Recibo ou Relatório de entrega. Gere em PDF ou em Word. Serviço fechado por mês: toque em Mensal.'],
+ ['pdf','Documentos','Em Documento, escolha Orçamento, Contrato, Recibo ou Relatório de entrega. Gere em PDF ou em Word. Serviço fechado por mês: toque em Mensal. Para mandar ao cliente, use Enviar pelo WhatsApp.'],
  ['fin','Financeiro','Veja o mês e o ano, o que está atrasado e a receber. Lance entradas e despesas, parcele, registre pagamento parcial e cobre pelo WhatsApp.'],
  ['ver','Apresentação comercial','Em Documento, toque em Apresentação para gerar os slides. Ajuste os textos, cadastre cases com até 2 fotos e marque os que combinam com o serviço que vai vender.'],
  ['posts','Posts','Envie a foto de um serviço e baixe a arte pronta, com legenda para as redes sociais.'],

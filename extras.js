@@ -4,11 +4,12 @@ const REL={
  relTestes:'Após a conclusão dos serviços, foram verificados os componentes e o funcionamento do equipamento.',
  relEntrega:'Por meio deste relatório, registramos a conclusão dos serviços descritos, entregues ao cliente.'
 };
-const extrasPadrao=()=>({modal:'avulso',ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',...REL});
+const extrasPadrao=()=>({modal:'avulso',status:'',ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',...REL});
 const EXTRA_TXT=['ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relTestes','relEntrega','local','garantia','valorRec','forma'];
 function normalizaExtras(d){
  for(const k of EXTRA_TXT)d[k]=String(d[k]??'');
  if(d.modal!=='mensal')d.modal='avulso';
+ if(!['enviado','aprovado','recusado'].includes(d.status))d.status='';
  d.clausulas=Array.isArray(d.clausulas)?d.clausulas.map(c=>({t:String(c?.t??''),x:String(c?.x??'')})):[];
  d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,leg:String(f.leg??'')})).slice(0,8):[];
  return d;
@@ -162,3 +163,61 @@ async function pptxSlides(d){
  });
  return p.write({outputType:'blob'});
 }
+
+/* ---------- acompanhamento de orçamentos ---------- */
+const SITUACAO={'':'Em aberto',enviado:'Enviado',aprovado:'Aprovado',recusado:'Recusado'};
+const somaDias=(data,n)=>{const d=new Date(data+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const validoAte=d=>somaDias(d.data||hoje(),Math.round(num(d.validade))||15);
+const emAberto=d=>d.tipo==='orc'&&(!d.status||d.status==='enviado');
+const vencido=d=>emAberto(d)&&validoAte(d)<hoje();
+const valorOrc=d=>r2(total(d)*(d.modal==='mensal'?nMeses(d):1));
+async function marcaSituacao(id,status){
+ if(db){const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}
+ const d=S.documentos[id];if(!d)return;
+ await gravar('documentos',id,{...structuredClone(d),status});
+ if(D.id===id){D.status=status;lsSet(DR,D)}
+}
+const foneZap=f=>{const n=String(f||'').replace(/\D/g,'');return!n?'':n.length<=11?'55'+n:n};
+const foneDe=d=>foneZap(d.clienteFone||Object.values(S.clientes).find(c=>c.nome.trim().toLowerCase()===d.clienteNome.trim().toLowerCase())?.fone);
+const linkZap=(fone,texto)=>`https://wa.me/${fone}?text=${encodeURIComponent(texto)}`;
+function textoEnvio(d){
+ const E=S.empresa,nome=d.semCliente?'':d.clienteNome.trim(),oi=`Olá${nome?', '+nome:''}! Tudo bem?\nAqui é da ${E.fantasia} Serviços & Insumos.`;
+ const its=usados(d).map(i=>i.desc.trim()),que=its.slice(0,3).join(', ')+(its.length>3?' e outros itens':'');
+ const valor=d.modal==='mensal'?`${brl(total(d))} por mês, durante ${nMeses(d)} meses`:brl(total(d));
+ const corpo={
+  orc:()=>`Segue o orçamento ${d.numero} referente a: ${que}.\nValor: ${valor}.\nVálido até ${dt(validoAte(d))}.\n\nQualquer dúvida, é só me chamar. Estando de acordo, me confirme por aqui para combinarmos o serviço.`,
+  ctr:()=>`Segue o contrato ${d.numero} referente a: ${que}.\nValor: ${valor}.\n\nConfira com calma e, estando tudo certo, me devolva assinado.`,
+  rec:()=>`Segue o recibo ${d.numero}, no valor de ${brl(num(d.valorRec))}, referente a ${d.refRec.trim().replace(/\.+$/,'')}.`,
+  rel:()=>`Segue o relatório de entrega ${d.numero}: ${d.relTitulo.trim()}.\nNele estão os serviços executados e o registro do que foi feito.`,
+  apr:()=>`Segue a nossa apresentação${d.aprServico.trim()?' sobre '+d.aprServico.trim():''}. Posso preparar um orçamento sem compromisso.`
+ }[d.tipo]();
+ return`${oi}\n\n${corpo}\n\nObrigado pela confiança!\n${E.resp||E.fantasia}`;
+}
+/* o PDF é gerado antes: o celular só abre o compartilhamento logo depois do toque */
+function telaEnvio(d,blob,nome){
+ const arq=new File([blob],nome,{type:'application/pdf'}),anexa=!!navigator.canShare?.({files:[arq]}),fone=foneDe(d),x=document.createElement('dialog');x.id='hub';
+ x.innerHTML=`<div class="hub-topo"><h2>Enviar pelo WhatsApp</h2><button type="button" class="o" data-h="fechar">Fechar</button></div><div class="hub-lista"><label>Mensagem (pode editar)<textarea id="zTxt" rows="11">${esc(textoEnvio(d))}</textarea></label><p class="mu">${anexa?'Escolha o WhatsApp e o contato. Se o texto não aparecer junto do arquivo, é só colar: ele já fica copiado.':'Neste aparelho o PDF é baixado e a conversa abre com o texto. Anexe o arquivo na conversa.'}</p></div><button type="button" class="b" data-h="pdf">${anexa?'Enviar PDF com a mensagem':'Baixar PDF e abrir conversa'}</button>${anexa&&fone?'<button type="button" class="o" data-h="texto">Abrir a conversa do cliente só com o texto</button>':''}`;
+ document.body.append(x);x.addEventListener('close',()=>x.remove());
+ const feito=async()=>{if(d.tipo==='orc'&&!S.documentos[d.id]?.status)try{await marcaSituacao(d.id,'enviado')}catch{}x.close();render()};
+ x.addEventListener('click',async e=>{
+  const h=e.target.closest('[data-h]')?.dataset.h;if(!h)return;if(h==='fechar'){x.close();return}
+  const texto=$('#zTxt',x).value;
+  if(h==='texto'){window.open(linkZap(fone,texto),'_blank','noopener');await feito();return}
+  if(anexa){navigator.clipboard?.writeText(texto).catch(()=>{});
+   try{await navigator.share({files:[arq],text:texto})}catch(err){if(err.name!=='AbortError')msg('Não consegui abrir o compartilhamento. Gere o PDF e anexe na conversa.');return}}
+  else{window.open(linkZap(fone,texto),'_blank','noopener');await baixar(nome,blob)}
+  await feito();
+ });
+ x.showModal();
+}
+function resumoOrc(){
+ const o=Object.values(S.documentos).filter(d=>d.tipo==='orc');if(!o.length)return'';
+ const linha=(r,f)=>{const l=o.filter(f);return`<div class="lst"><span>${r} (${l.length})</span><b>${brl(r2(l.reduce((a,d)=>a+valorOrc(d),0)))}</b></div>`};
+ return`<div class="card"><h2>Orçamentos</h2>${linha('Em aberto',emAberto)}${linha('Vencidos sem resposta',vencido)}${linha('Aprovados',d=>d.status==='aprovado')}${linha('Recusados',d=>d.status==='recusado')}</div>`;
+}
+function situacaoHtml(id,d){
+ if(d.tipo!=='orc')return'';
+ const f=foneDe(d),cobra=`Olá${d.semCliente||!d.clienteNome?'':', '+d.clienteNome.trim()}! Aqui é da ${S.empresa.fantasia}. Passando para saber se você conseguiu ver o orçamento ${d.numero}, no valor de ${brl(total(d))}${d.modal==='mensal'?' por mês':''}. Posso ajudar em alguma dúvida?`;
+ return`<div class="sit"><span class="tag ${d.status==='aprovado'?'ok':vencido(d)||d.status==='recusado'?'ruim':''}">${vencido(d)?'Vencido':SITUACAO[d.status]}</span><select data-st="${esc(id)}" aria-label="Situação do orçamento ${esc(d.numero)}">${Object.entries(SITUACAO).map(([k,v])=>`<option value="${k}"${d.status===k?' selected':''}>${v}</option>`).join('')}</select>${emAberto(d)&&f?`<a class="o zap" href="${esc(linkZap(f,cobra))}" target="_blank" rel="noopener">Cobrar resposta</a>`:''}</div>`;
+}
+document.addEventListener('change',async e=>{const id=e.target.dataset.st;if(!id)return;try{await marcaSituacao(id,e.target.value)}catch{}render()});
