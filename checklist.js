@@ -40,7 +40,8 @@ function servicos(){
 function pegaServ(k){if(!S.servicos[k]){const s=servicos()[k];if(!s)return null;S.servicos[k]=limpaServ(s)}return S.servicos[k]}
 /* grava em fila, para uma alteração não passar na frente da outra */
 let filaServ=Promise.resolve();
-const salvaServ=k=>filaServ=filaServ.then(()=>S.servicos[k]?gravar('servicos',k,structuredClone(S.servicos[k])):0).catch(()=>{});
+/* devolve se gravou mesmo; uma falha não trava as próximas da fila */
+const salvaServ=k=>{const p=filaServ.then(()=>S.servicos[k]?gravar('servicos',k,structuredClone(S.servicos[k])):0);filaServ=p.catch(()=>{});return p.then(()=>true,()=>false)};
 const feitos=s=>s.itens.filter(i=>i.feito&&i.t.trim()).length;
 const totalItens=s=>s.itens.filter(i=>i.t.trim()).length;
 function situacaoServ(s){
@@ -113,14 +114,14 @@ async function geraRelatorio(k){
  D=o;lsSet(DR,D);
  if(!await carregaFotosRel(o)){msg('Algumas fotos não carregaram. Confira a internet e tente de novo.');return false}
  if(!await salvarDoc())return false;
- s.relId=o.id;pegaServ(k).relId=o.id;await salvaServ(k);return true;
+ s.relId=o.id;pegaServ(k).relId=o.id;return salvaServ(k);
 }
 async function abreServ(k){chkAberto=k;chkPasso=1;chkNota.clear();chkGrupos.clear();chkGrupos.add(0);render();scrollTo(0,0);await carregaFotosRel(servicos()[k]);if(chkAberto===k&&tab==='chk'&&chkPasso===2&&!document.activeElement?.matches('input,textarea'))render()}
 async function addFotosServ(k,arqs,fase,n){
  const item=pegaServ(k).itens[n]?.id||'';
  for(const a of arqs){
   if(pegaServ(k).fotos.length>=MAX_FOTOS){msg(`Cada obra leva até ${MAX_FOTOS} fotos.`);break}
-  try{msg('Enviando foto…');const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;pegaServ(k).fotos.push({id,fase,leg:'',item});await salvaServ(k);msg('Foto adicionada.')}
+  try{msg('Enviando foto…');const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;pegaServ(k).fotos.push({id,fase,leg:'',item});if(await salvaServ(k))msg('Foto adicionada.')}
   catch{msg('Não consegui adicionar uma das fotos.')}
  }
  if(chkAberto===k&&tab==='chk')render();
@@ -141,7 +142,8 @@ async function acaoChk(a,v){
   if(doc.replace(/\D/g,'').length<5){msg('Informe o CPF ou o RG de quem está assinando.');return true}
   const img=c.dataset.sujo?recorta(c,c.width,c.height):'';if(!assinOk(img)){msg('Falta a assinatura no quadro.');return true}
   s.assin={img,nome,doc,quando:'Assinado em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),base:baseServ(s)};
-  await salvaServ(k);if(await geraRelatorio(k))msg('Assinado. Relatório '+D.numero+' salvo.');render();return true}
+  if(!await salvaServ(k)){pegaServ(k).assin=null;return true}
+  if(await geraRelatorio(k))msg('Assinado. Relatório '+D.numero+' salvo.');render();return true}
  if(a==='chkEnviar'){
   if(!await geraRelatorio(k))return true;
   if(v==='ver'){tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' salvo. Confira à vontade.')}else await gera(v);

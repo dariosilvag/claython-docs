@@ -74,7 +74,8 @@ function recibo(todos, { id, ctr, parcela, valor, data, num }) {
   if (!p) return false;
   const antigo = todos[id], v = Math.round(valor * 100);
   const base = { tipo: 'entrada', desc: `${num} · mensalidade ${parcela}`, valor: txt(v), data, venc: p.venc, pago: true, cliente: p.cliente, cat: p.cat, ref: k, rec: id };
-  if (!antigo) {
+  /* recibo novo, ou corrigido para outra mensalidade */
+  if (!antigo || antigo.ref !== k) {
     const soltos = [...pagamentos(todos, k), ...(p.pago ? [[k, p]] : [])].filter(([, l]) => !l.rec);
     const falta = Math.max(0, cent(p.total) - pagoEm(todos, k) - (p.pago ? cent(p.valor) : 0));
     const igual = soltos.find(([, l]) => cent(l.valor) === v);

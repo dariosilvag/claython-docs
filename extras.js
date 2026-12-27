@@ -48,9 +48,13 @@ async function baixaParcela(d){
 
 /* fotos do relatório: cada uma é guardada à parte, para não encher a lista de documentos */
 const FOTOS={};
+/* cada foto é baixada uma vez só, mesmo que duas telas peçam ao mesmo tempo; até 6 juntas */
+const baixando={};
+const baixaFoto=id=>baixando[id]||=(async()=>{
+ try{const x=db?await db.doc('fotos/'+id).get():null,img=x?.exists&&x.data().img;if(fotoOk(img))FOTOS[id]=img}catch{}})().finally(()=>delete baixando[id]);
 async function carregaFotosRel(d){
- for(const f of d.fotos){if(FOTOS[f.id])continue;
-  try{const x=db?await db.doc('fotos/'+f.id).get():null,img=x?.exists&&x.data().img;if(fotoOk(img))FOTOS[f.id]=img}catch{}}
+ const falta=d.fotos.filter(f=>!FOTOS[f.id]);
+ for(let i=0;i<falta.length;i+=6)await Promise.all(falta.slice(i,i+6).map(f=>baixaFoto(f.id)));
  return d.fotos.every(f=>FOTOS[f.id]);
 }
 /* backup: as fotos dos relatórios ficam fora dos documentos, então vão junto no arquivo */
