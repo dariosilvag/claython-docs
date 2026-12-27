@@ -141,7 +141,7 @@ function pdf(B){
  const {jsPDF}=window.jspdf,p=new jsPDF({unit:'mm',format:'a4',compress:true}),A=window.ASSETS;
  for(const[est,dados]of Object.entries(A.fontes)){p.addFileToVFS(est+'.ttf',dados);p.addFont(est+'.ttf','EBG',est)}
  const ops=grava(p);
- const NAVY=[6,40,61],OURO=[11,122,153],CLARO=[111,227,210],TINTA=[27,36,48],MUDO=[100,108,120],CREME=[234,246,247],LINHA=[204,229,233];
+ const NAVY=[6,40,61],OURO=[11,122,153],CLARO=[111,227,210],TINTA=[27,36,48],MUDO=[100,108,120],AZUL=[14,52,92],CREME=[234,246,247],LINHA=[204,229,233];
  const L=20,R=190,W=R-L,FIM=269;let y=0,pag=0;
  const fonte=(s,est='normal',cor=TINTA)=>{p.setFont('EBG',est);p.setFontSize(s);p.setTextColor(...cor)};
  const risco=(x1,x2,yy,cor,esp)=>{p.setDrawColor(...cor);p.setLineWidth(esp);p.line(x1,yy,x2,yy)};
@@ -156,7 +156,7 @@ function pdf(B){
  const par=(t,s=11.5)=>{const h=s*.43;for(const bl of limpa(t).split('\n')){fonte(s);const ls=p.splitTextToSize(bl,W);ls.forEach((l,i)=>{cabe(h);fonte(s);const g=l.split(' ').length-1;
    if(i<ls.length-1&&g>0){const ps=l.split(' '),esp=(W-ps.reduce((a,w)=>a+larg(w,s),0))/g;let x=L;ps.forEach(w=>{p.text(w,x,y);x+=larg(w,s)+esp})}else p.text(l,L,y);y+=h})}};
  const cols=[L+2,L+10,L+102,R-28,R-2];
- const cabTab=()=>{p.setFillColor(...CREME);p.rect(L,y-4.4,W,6.6,'F');fonte(8.5,'bold',OURO);['Nº','DESCRIÇÃO','QTD'].forEach((t,i)=>p.text(t,cols[i],y));p.text('UNIT.',cols[3],y,{align:'right'});p.text('TOTAL',cols[4],y,{align:'right'});y+=7};
+ const cabTab=()=>{p.setFillColor(...CREME);p.rect(L,y-4.4,W,6.6,'F');fonte(8.5,'bold',AZUL);['Nº','DESCRIÇÃO','QTD'].forEach((t,i)=>p.text(t,cols[i],y));p.text('UNIT.',cols[3],y,{align:'right'});p.text('TOTAL',cols[4],y,{align:'right'});y+=7};
  let sigs=[];
  const assinaturas=()=>{if(!sigs.length)return;const img=sigs.some(s=>s[2]),duas=sigs.length>1,lw=duas?76:90,alt=img?30:25;
   cabe(Math.ceil(sigs.length/2)*alt);
@@ -165,17 +165,17 @@ function pdf(B){
     if(assin){const m=p.getImageProperties(assin),k=Math.min(62/m.width,23/m.height),w=m.width*k,h=m.height*k;p.addImage(assin,'PNG',c-w/2,base-h*.68,w,h,'assin','FAST')}
     risco(x,x+lw,base,TINTA,.25);let yy=base+4.2;
     quebra(nome,lw,10,'bold').forEach(l=>{p.text(l,c,yy,{align:'center'});yy+=4});
-    quebra(String(papel).toUpperCase(),lw,7.8,'bold').forEach(l=>{fonte(7.8,'bold',OURO);p.text(l,c,yy,{align:'center'});yy+=3.4})});
+    quebra(String(papel).toUpperCase(),lw,7.8,'bold').forEach(l=>{fonte(7.8,'bold',AZUL);p.text(l,c,yy,{align:'center'});yy+=3.4})});
    y=base+12}
   sigs=[]};
  B.forEach(([k,a,b,img])=>{
   if(k==='sig'){sigs.push([a,b,img]);return}
   if(k==='title'){quebra(a,W,17,'bold').forEach(l=>{fonte(17,'bold',NAVY);p.text(l,105,y,{align:'center'});y+=7})}
   else if(k==='sub'){y-=1;fonte(11,'italic',MUDO);p.text(limpa(a),105,y,{align:'center'});y+=3.5;risco(96,114,y,OURO,.4);y+=8}
-  else if(k==='h'){cabe(20);y+=2.5;fonte(10,'bold',OURO);const m=a.match(/^(CLÁUSULA \S+) — (.*)$/);if(m){p.text(m[1],L,y);const x=L+larg(m[1],10)+3;fonte(10,'bold',NAVY);p.text(m[2],x,y)}else p.text(limpa(a).toUpperCase(),L,y);y+=5.5}
+  else if(k==='h'){cabe(20);y+=2.5;fonte(10,'bold',AZUL);const m=a.match(/^(CLÁUSULA \S+) — (.*)$/);if(m){p.text(m[1],L,y);const x=L+larg(m[1],10)+3;fonte(10,'bold',NAVY);p.text(m[2],x,y)}else p.text(limpa(a).toUpperCase(),L,y);y+=5.5}
   else if(k==='p'){par(a);y+=2}
   else if(k==='kv'){a.forEach(([rot,val],i)=>{const ls=quebra(val,W-37,10.5,'normal'),h=ls.length*4.6+3;cabe(h);
-    p.setFillColor(...CREME);p.rect(L,y-4,33,h,'F');fonte(8,'bold',OURO);p.text(limpa(rot).toUpperCase(),L+2.5,y);
+    p.setFillColor(...CREME);p.rect(L,y-4,33,h,'F');fonte(8,'bold',AZUL);p.text(limpa(rot).toUpperCase(),L+2.5,y);
     fonte(10.5);ls.forEach((l,n)=>p.text(l,L+36,y+n*4.6));if(!i)risco(L,R,y-4,LINHA,.2);risco(L,R,y-4+h,LINHA,.2);y+=h});y+=3}
   else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=11}
   else if(k==='t'){cabe(18);cabTab();a.forEach(r=>{const d=quebra(r[1],88,10.5,'normal'),q=quebra(r[2],22,10.5,'normal'),h=Math.max(d.length,q.length)*4.5+2.2;if(y+h>FIM){nova();cabTab()}
@@ -187,7 +187,7 @@ function pdf(B){
  for(let i=1;i<=N;i++){p.setPage(i);risco(12,198,277,CLARO,.35);fonte(8.5,'normal',MUDO);
   p.text(limpa(`${E.fantasia}  ·  CNPJ ${E.cnpj}  ·  PIX ${E.pix}`),105,281.5,{align:'center'});
   p.text(limpa([E.email,'WhatsApp '+E.fone,E.endereco,E.cidade].filter(Boolean).join('  ·  ')),105,285.3,{align:'center',maxWidth:W});
-  fonte(8,'normal',OURO);p.text(`Página ${i} de ${N}`,105,292,{align:'center'})}
+  fonte(8,'normal',AZUL);p.text(`Página ${i} de ${N}`,105,292,{align:'center'})}
  p.paginas=ops;return p;
 }
 /* registra cada desenho do PDF para repetir igual na prévia */
