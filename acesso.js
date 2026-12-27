@@ -14,9 +14,9 @@ async function autenticar(){
 function telaLogin(temConta){return new Promise(entrou=>{
  let criar=!temConta;const d=document.createElement('div');d.id='login';
  const pinta=()=>{d.innerHTML=`<form class="login-card" autocomplete="on"><img src="${window.ASSETS.emblema}" alt="" width="84" height="84"><h1>CLAYTHON ROBERT</h1><div class="lema">SERVIÇOS &amp; INSUMOS</div>
- <p class="mu">${!criar?'Digite sua senha para entrar.':temConta?'Digite o código de ativação e escolha uma senha nova. Seus dados continuam salvos.':'Primeiro acesso: digite o código de ativação e crie sua senha. Ela vale em qualquer aparelho.'}</p>
- <input type="text" name="username" value="claython" autocomplete="username" hidden>
- ${criar?'<label>Código de ativação<input id="cod" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX" required></label>':''}
+ <p class="mu">${!criar?'Digite seu e-mail e sua senha.':temConta?'Digite o código de recuperação e escolha uma senha nova. Seus dados continuam salvos.':'Primeiro acesso: digite o e-mail da empresa e crie sua senha. Eles valem em qualquer aparelho.'}</p>
+ ${criar&&temConta?'<label>Código de recuperação<input id="cod" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX" required></label>':''}
+ <label>E-mail<input type="email" id="email" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
  <label>${criar?'Nova senha (8 ou mais)':'Senha'}<input type="password" id="s1" autocomplete="${criar?'new-password':'current-password'}" required></label>
  ${criar?'<label>Repita a senha<input type="password" id="s2" autocomplete="new-password" required></label>':''}
  <p class="erro" role="alert"></p><button class="b" type="submit">${criar?'Salvar senha e entrar':'Entrar'}</button>
@@ -24,11 +24,12 @@ function telaLogin(temConta){return new Promise(entrou=>{
  pinta();document.body.append(d);travar(true);$('#modo').textContent='Entre para ver os dados';
  d.addEventListener('click',e=>{if(e.target.closest('.troca')){criar=!criar;pinta()}});
  d.addEventListener('submit',async e=>{
-  e.preventDefault();const erro=t=>$('.erro',d).textContent=t,b=$('[type=submit]',d),senha=$('#s1',d).value,codigo=criar?$('#cod',d).value:'';
+  e.preventDefault();const erro=t=>$('.erro',d).textContent=t,b=$('[type=submit]',d),senha=$('#s1',d).value,email=$('#email',d).value.trim(),codigo=$('#cod',d)?.value||'';
+  if(!/^\S+@\S+\.\S+$/.test(email)){erro('Digite um e-mail válido.');return}
   if(criar&&senha.length<8){erro('Use pelo menos 8 caracteres na senha.');return}
   if(criar&&senha!==$('#s2',d).value){erro('As duas senhas não são iguais.');return}
   b.disabled=true;erro('');
-  try{await Nuvem.api('conta',{acao:criar?'criar':'entrar',senha,codigo});codigoNovo=codigo;d.remove();travar(false);$('#modo').textContent='Carregando dados…';entrou()}
+  try{await Nuvem.api('conta',{acao:criar?'criar':'entrar',email,senha,codigo});codigoNovo=codigo;d.remove();travar(false);$('#modo').textContent='Carregando dados…';entrou()}
   catch(x){erro(x.message);b.disabled=false}
  });
 })}
