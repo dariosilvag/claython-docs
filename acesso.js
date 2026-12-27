@@ -1,56 +1,49 @@
 'use strict';
-/* Tela de login (só no site; no Claude o acesso já é pela conta) e tutorial do primeiro uso */
-const AC='cr-acesso',SES='cr-sessao',TUT='cr-tutorial';
+/* Login do site (no Claude o acesso já é pela conta) e tutorial do primeiro uso */
+const TUT='cr-tutorial';
 const noSite=!window.claude?.use;
-const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
-async function derivaSenha(senha,sal){
- const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(senha),'PBKDF2',false,['deriveBits']);
- return hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode(sal),iterations:150000},k,256));
-}
 const travar=sim=>{for(const s of['header','main'])document.querySelector(s).inert=sim};
-const sessaoOk=()=>{try{return sessionStorage.getItem(SES)===lsGet(AC)?.hash}catch{return false}};
-const abreSessao=h=>{try{sessionStorage.setItem(SES,h)}catch{}};
+let codigoNovo='';
 
-function telaLogin(){
- const conta=lsGet(AC),d=document.createElement('div');d.id='login';
- d.innerHTML=`<form class="login-card" autocomplete="on"><img src="${window.ASSETS.emblema}" alt="" width="84" height="84"><h1>CLAYTHON ROBERT</h1><div class="lema">SERVIÇOS &amp; INSUMOS</div>
- <p class="mu">${conta?'Digite sua senha para entrar.':'Primeiro acesso neste aparelho: crie sua senha.'}</p>
- <input type="text" name="username" value="claython" autocomplete="username" hidden>
- <label>Senha<input type="password" id="s1" autocomplete="${conta?'current-password':'new-password'}" required></label>
- ${conta?'':'<label>Repita a senha<input type="password" id="s2" autocomplete="new-password" required></label>'}
- <p class="erro" role="alert"></p><button class="b" type="submit">${conta?'Entrar':'Criar senha e entrar'}</button>
- ${conta?'<button type="button" class="o del esqueci">Esqueci a senha</button>':''}</form>`;
- document.body.append(d);travar(true);
- const erro=t=>$('.erro',d).textContent=t;
- $('form',d).addEventListener('submit',async e=>{
-  e.preventDefault();const s=$('#s1',d).value;
-  if(!crypto.subtle){erro('Abra o site pelo endereço com https.');return}
-  if(conta){if(await derivaSenha(s,conta.sal)!==conta.hash){erro('Senha incorreta.');return}abreSessao(conta.hash)}
-  else{
-   if(s.length<6){erro('Use pelo menos 6 caracteres.');return}
-   if(s!==$('#s2',d).value){erro('As duas senhas não são iguais.');return}
-   const sal=uid()+uid(),hash=await derivaSenha(s,sal);
-   if(!lsSet(AC,{sal,hash})){erro('Este navegador não deixou salvar. Saia da aba anônima e tente de novo.');return}
-   abreSessao(hash);
-  }
-  d.remove();travar(false);tutorialSeNovo();
- });
- $('.esqueci',d)?.addEventListener('click',e=>{
-  const b=e.currentTarget;
-  if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Apagar tudo deste aparelho';erro('Para criar outra senha é preciso apagar os cadastros e documentos salvos neste aparelho. Se tiver backup, você pode restaurar depois. Toque de novo para confirmar.');return}
-  for(const k of[AC,LS,DR,TUT])try{localStorage.removeItem(k)}catch{}
-  location.reload();
- });
+/* só libera o sistema depois que o servidor confirma a sessão */
+async function autenticar(){
+ let st;
+ for(;;){try{st=await Nuvem.api('conta');break}catch(e){$('#modo').textContent=e.message+' Tentando de novo…';await new Promise(ok=>setTimeout(ok,4000))}}
+ if(!st.dentro)await telaLogin(st.temConta);
 }
-function sair(){try{sessionStorage.removeItem(SES)}catch{}location.reload()}
+function telaLogin(temConta){return new Promise(entrou=>{
+ let criar=!temConta;const d=document.createElement('div');d.id='login';
+ const pinta=()=>{d.innerHTML=`<form class="login-card" autocomplete="on"><img src="${window.ASSETS.emblema}" alt="" width="84" height="84"><h1>CLAYTHON ROBERT</h1><div class="lema">SERVIÇOS &amp; INSUMOS</div>
+ <p class="mu">${!criar?'Digite sua senha para entrar.':temConta?'Digite o código de ativação e escolha uma senha nova. Seus dados continuam salvos.':'Primeiro acesso: digite o código de ativação e crie sua senha. Ela vale em qualquer aparelho.'}</p>
+ <input type="text" name="username" value="claython" autocomplete="username" hidden>
+ ${criar?'<label>Código de ativação<input id="cod" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX-XXXX" required></label>':''}
+ <label>${criar?'Nova senha (8 ou mais)':'Senha'}<input type="password" id="s1" autocomplete="${criar?'new-password':'current-password'}" required></label>
+ ${criar?'<label>Repita a senha<input type="password" id="s2" autocomplete="new-password" required></label>':''}
+ <p class="erro" role="alert"></p><button class="b" type="submit">${criar?'Salvar senha e entrar':'Entrar'}</button>
+ ${temConta?`<button type="button" class="o troca">${criar?'Voltar':'Esqueci a senha'}</button>`:''}</form>`};
+ pinta();document.body.append(d);travar(true);$('#modo').textContent='Entre para ver os dados';
+ d.addEventListener('click',e=>{if(e.target.closest('.troca')){criar=!criar;pinta()}});
+ d.addEventListener('submit',async e=>{
+  e.preventDefault();const erro=t=>$('.erro',d).textContent=t,b=$('[type=submit]',d),senha=$('#s1',d).value,codigo=criar?$('#cod',d).value:'';
+  if(criar&&senha.length<8){erro('Use pelo menos 8 caracteres na senha.');return}
+  if(criar&&senha!==$('#s2',d).value){erro('As duas senhas não são iguais.');return}
+  b.disabled=true;erro('');
+  try{await Nuvem.api('conta',{acao:criar?'criar':'entrar',senha,codigo});codigoNovo=codigo;d.remove();travar(false);$('#modo').textContent='Carregando dados…';entrou()}
+  catch(x){erro(x.message);b.disabled=false}
+ });
+})}
+async function sair(){
+ try{await Nuvem.api('conta',{acao:'sair'})}catch{msg('Não consegui sair. Confira a internet.');return}
+ try{localStorage.removeItem(DR)}catch{}location.reload();
+}
 
 const PASSOS=[
  ['doc','Bem-vindo','Este é o sistema da Claython Robert. Em poucos passos você conhece tudo o que ele faz. Os botões das áreas ficam no menu.'],
- ['emp','Empresa e assinatura','Em Cadastros, toque em Empresa: confira os dados, preencha banco, agência e conta, e ative a assinatura com o código. Eles saem nos documentos.'],
+ ['emp','Empresa e assinatura','Em Cadastros, toque em Empresa: confira os dados, preencha banco, agência e conta, e confira a assinatura. Eles saem nos documentos.'],
  ['cli','Clientes','Em Cadastros, cadastre cada cliente uma vez. No documento, toque em Selecionar cliente cadastrado.'],
  ['itens','Catálogo','Em Cadastros, guarde os serviços e insumos com preço. No documento, toque em Escolher do catálogo.'],
  ['pdf','Documentos','Em Documento, escolha Orçamento, Contrato ou Recibo, preencha, veja a prévia e gere o PDF.'],
- ['fin','Financeiro','Lance entradas e despesas, veja o saldo do mês e o que falta receber, com botão para cobrar no WhatsApp.'],
+ ['fin','Financeiro','Veja o mês e o ano, o que está atrasado e a receber. Lance entradas e despesas, parcele, registre pagamento parcial e cobre pelo WhatsApp.'],
  ['ver','Apresentação comercial','Em Documento, toque em Apresentação para gerar os slides. Ajuste os textos, cadastre cases com até 2 fotos e marque os que combinam com o serviço que vai vender.'],
  ['posts','Posts','Envie a foto de um serviço e baixe a arte pronta, com legenda para as redes sociais.'],
  ['hist','Histórico','Em Documento, toque em Salvos: tudo o que você salva fica ali para abrir de novo. Um orçamento vira contrato ou recibo.'],
@@ -64,4 +57,3 @@ function tutorial(){
  d.showModal();
 }
 const tutorialSeNovo=()=>{if(!lsGet(TUT))tutorial()};
-if(noSite&&!(lsGet(AC)&&sessaoOk()))telaLogin();else tutorialSeNovo();

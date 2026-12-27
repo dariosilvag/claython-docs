@@ -33,22 +33,45 @@ async function gravar(col,id,obj){
  if(!pronto){msg('Aguarde: os dados ainda estão carregando.');throw 0}
  const antes=S[col][id];if(obj)S[col][id]=obj;else delete S[col][id];
  try{if(db){const r=db.doc(col+'/'+id);obj?await r.set(obj):await r.delete()}else if(!lsSet(LS,S))throw 0}
- catch(e){if(antes)S[col][id]=antes;else delete S[col][id];msg('Não foi possível salvar. Tente de novo.');throw e}
+ catch(e){if(antes)S[col][id]=antes;else delete S[col][id];msg(noSite&&e?.message||'Não foi possível salvar. Tente de novo.');throw e}
+}
+/* vários itens da mesma coleção de uma vez: ou grava tudo, ou nada */
+async function gravarVarios(col,itens){
+ if(!db?.lote){for(const[id,o]of Object.entries(itens))await gravar(col,id,o);return}
+ if(!pronto){msg('Aguarde: os dados ainda estão carregando.');throw 0}
+ try{await db.lote(col,Object.entries(itens).map(([id,obj])=>({id,obj})));Object.assign(S[col],itens)}
+ catch(e){msg(e?.message||'Não foi possível salvar. Tente de novo.');throw e}
 }
 async function salvarEmpresa(e){if(!pronto){msg('Aguarde o carregamento.');return}
  try{if(db)await db.doc('config/empresa').set(e);else{S.empresa=e;if(!lsSet(LS,S))throw 0}S.empresa=e;msg('Dados da empresa salvos.')}catch{msg('Não foi possível salvar.')}}
 async function iniciar(){
  try{if(window.claude?.use){dl=await window.claude.use('downloads');db=await window.claude.use('db')}}catch{}
+ if(noSite){await autenticar();db=Nuvem.db}
  try{
   if(db){for(const c of['clientes','itens','documentos','cases','lanc']){const q=await db.collection(c).get();q.docs.forEach(x=>S[c][x.id]={...x.data()})}
    const e=await db.doc('config/empresa').get();if(e.exists)S.empresa={...EMP,...e.data()};
    const a=await db.doc('config/assinatura').get();if(a.exists&&assinOk(a.data().img))S.assinatura=a.data().img;
    const pf=await db.doc('config/preferencias').get();if(pf.exists)S.pref={...pf.data()}}
   else{const s=lsGet(LS);if(s)Object.assign(S,s)}
+  if(noSite)await trazerDoAparelho();
   for(const[id,o]of Object.entries(S.documentos))S.documentos[id]=normaliza(o);
-  pronto=true;if(virgem(D))D=novo(D.tipo);$('#modo').textContent=db?'Dados salvos na nuvem da sua conta':'Dados salvos neste navegador';
+  pronto=true;if(virgem(D))D=novo(D.tipo);$('#modo').textContent=db?'Dados salvos na nuvem':'Dados salvos neste navegador';
   const f=document.activeElement?.dataset?.k;render();if(f)$(`[data-k="${f}"]`)?.focus();
  }catch{$('#modo').textContent='Falha ao carregar os dados. Recarregue a página.'}
+ if(pronto&&noSite){
+  if(codigoNovo){await completaEmpresa(codigoNovo);if(!S.assinatura)await ativarAssin(codigoNovo)}
+  codigoNovo='';tutorialSeNovo();
+ }
+}
+/* o que já estava salvo no aparelho sobe para a nuvem na primeira entrada */
+async function trazerDoAparelho(){
+ const velho=lsGet(LS);if(!velho||lsGet('cr-migrado'))return;
+ for(const c of['clientes','itens','documentos','cases','lanc'])for(const[id,o]of Object.entries(velho[c]||{}))if(!S[c][id]){await db.doc(c+'/'+id).set(o);S[c][id]=o}
+ const tem=async p=>(await db.doc(p).get()).exists;
+ if(velho.empresa&&!await tem('config/empresa')){await db.doc('config/empresa').set(velho.empresa);S.empresa={...EMP,...velho.empresa}}
+ if(Object.keys(velho.pref||{}).length&&!await tem('config/preferencias')){await db.doc('config/preferencias').set(velho.pref);S.pref={...velho.pref}}
+ if(!S.assinatura&&assinOk(velho.assinatura)){await db.doc('config/assinatura').set({img:velho.assinatura});S.assinatura=velho.assinatura}
+ lsSet('cr-migrado',1);
 }
 /* ---------- documento ---------- */
 const novoItem=()=>({cat:'servico',desc:'',un:'un',qtd:'1',valor:''});
@@ -77,7 +100,7 @@ function blocos(d){
  const emBranco=`\nNome: ${L+L}\nCPF/CNPJ: ${L}\nEndereço: ${L+L}\nTelefone: ${L}   E-mail: ${L}`;
  const cli=d.semCliente?emBranco:`${d.clienteNome}, CPF/CNPJ ${d.clienteDoc||'____________________'}, endereço: ${d.clienteEnd||'________________________________________'}${d.clienteFone?', telefone '+d.clienteFone:''}${d.clienteEmail?', e-mail '+d.clienteEmail:''}`;
  const emp=`${E.razao}, inscrita no CNPJ ${E.cnpj}${E.endereco?', com sede em '+E.endereco:''}, ${E.cidade}, representada por ${E.resp}, e-mail ${E.email}, WhatsApp ${E.fone}`;
- const banco=`PIX (CNPJ): ${E.pix} | ${E.banco}, agência ${E.agencia}, conta ${E.conta}, titular ${E.razao}`;
+ const banco=`PIX (CNPJ): ${E.pix} | ${E.banco}, agência ${E.agencia}, conta ${E.conta}, titular ${String(E.razao).replace(/^[\d\s.\/-]+/,'')||E.resp}`;
  const ficha=d.semCliente?[['Nome',''],['CPF/CNPJ',''],['Endereço',''],['Telefone',''],['E-mail','']]:[['Nome',nomeCli],['CPF/CNPJ',d.clienteDoc],['Endereço',d.clienteEnd],['Telefone',d.clienteFone],['E-mail',d.clienteEmail]].filter(x=>x[1]);
  const tot=total(d),sinal=r2(tot*num(d.sinal)/100),its=usados(d);
  const tabela=()=>{B.push(['t',its.map((i,n)=>[String(n+1),i.desc+(i.cat==='insumo'?' (insumo)':' (serviço)'),`${String(i.qtd).replace('.',',')} ${i.un}`,brl(num(i.valor)),brl(r2(num(i.qtd)*num(i.valor)))])]);
@@ -206,8 +229,9 @@ async function salvarDoc(){
   if(!D.numero||!D.numero.startsWith(TIPOS[D.tipo][0])){
   if(db){try{const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}catch{msg('Sem conexão para numerar o documento. Tente de novo.');return false}}
   D.numero=proximo(D.tipo,D.data||hoje())}
- await gravar('documentos',D.id,structuredClone(D));
- if(D.tipo==='rec')await gravar('lanc',D.id,lancLimpo({desc:D.numero+' · '+D.refRec,valor:D.valorRec,data:D.data,pago:true,cliente:D.semCliente?'':D.clienteNome.trim()}));
+ const anterior=S.documentos[D.id]?.numero;
+ try{await gravar('documentos',D.id,structuredClone(D))}catch(x){if(D.numero!==anterior)D.numero='';lsSet(DR,D);throw x}
+ if(D.tipo==='rec')await gravar('lanc',D.id,lancLimpo({desc:D.numero+' · '+D.refRec,valor:D.valorRec,data:D.data,pago:true,cliente:D.semCliente?'':D.clienteNome.trim(),cat:S.lanc[D.id]?.cat||'Serviço'}));
  if(D.semCliente||!D.clienteNome.trim()){lsSet(DR,D);return true}
  const k=Object.keys(S.clientes).find(i=>S.clientes[i].nome.trim().toLowerCase()===D.clienteNome.trim().toLowerCase())||uid();
  const v0=S.clientes[k]||{},c={nome:D.clienteNome.trim(),doc:D.clienteDoc||v0.doc||'',end:D.clienteEnd||v0.end||'',fone:D.clienteFone||v0.fone||'',email:D.clienteEmail||v0.email||''};
@@ -242,7 +266,7 @@ function telaHist(){const o=Object.fromEntries(Object.entries(S.documentos).sort
  return`<div class="card"><h2>Documentos salvos</h2>${lista(o,([id,d])=>`<div class="lst"><div><b>${esc(d.numero)}</b> · ${esc(d.semCliente?'(cliente em branco)':d.clienteNome||'(sem cliente)')}<div class="mu">${dt(d.data)} · ${d.tipo==='apr'?esc(d.aprServico||'Apresentação comercial'):brl(d.tipo==='rec'?num(d.valorRec):total(d))}</div></div><div class="row"><button class="o" data-a="abrir" data-v="${esc(id)}">Abrir</button><button class="o del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div></div>`,'Nenhum documento ainda.')}</div>`}
 function telaItens(){return`<div class="card"><h2>Novo item do catálogo</h2><label>Tipo<select id="nCat"><option value="servico">Serviço</option><option value="insumo">Insumo</option></select></label><label>Descrição<input id="nDesc"></label><div class="g2"><label>Unidade<input id="nUn" value="un"></label><label>Valor unit. (R$)<input id="nVal" inputmode="decimal"></label></div><button class="b" data-a="addCat">Adicionar</button></div><div class="card"><h2>Catálogo</h2>${lista(S.itens,([id,i])=>`<div class="lst"><div><b>${esc(i.desc)}</b><div class="mu">${i.cat==='insumo'?'Insumo':'Serviço'} · ${brl(num(i.valor))} / ${esc(i.un)}</div></div><button class="o del" data-a="excluir" data-col="itens" data-v="${esc(id)}">Excluir</button></div>`,'Cadastre aqui o que você vende com frequência. No documento, a descrição sugere e preenche o preço.')}</div>`}
 const CE={razao:'Razão social',fantasia:'Nome fantasia',resp:'Responsável',cnpj:'CNPJ',endereco:'Endereço da empresa',cidade:'Cidade/UF',email:'E-mail',fone:'WhatsApp',banco:'Banco',agencia:'Agência',conta:'Conta',pix:'Chave PIX'};
-function telaEmp(){return`<div class="card"><h2>Assinatura padrão</h2>${!S.assinatura&&window.ASSIN_CIFRADA?'<label>Código da assinatura do Claython<input id="codAssin" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label><button class="b" data-a="ativarAssin">Ativar assinatura</button><p class="mu">Digite uma vez em cada aparelho. Se preferir, desenhe ou envie uma foto abaixo.</p>':''}${S.assinatura?`<img class="assin" src="${esc(S.assinatura)}" alt="Assinatura cadastrada"><div class="row"><button class="o del" data-a="delAssin">Remover</button></div><p class="mu">Para trocar, desenhe ou envie outra.</p>`:''}<p class="mu">Desenhe com o dedo no quadro:</p><canvas id="pad" width="900" height="300"></canvas><div class="row"><button class="b" data-a="salvarPad">Salvar desenho</button><button class="o" data-a="limparPad">Limpar</button></div><label style="margin-top:12px">Ou envie uma foto da assinatura em papel branco<input type="file" id="fotoAssin" accept="image/*"></label></div><div class="card"><h2>Dados da empresa</h2><p class="mu">Estes dados saem no texto e no rodapé dos documentos. O logotipo do topo é fixo.</p>${Object.entries(CE).map(([k,v])=>`<label>${v}<input data-e="${k}" value="${esc(S.empresa[k])}"></label>`).join('')}<button class="b" data-a="salvarEmp">Salvar dados</button></div>`}
+function telaEmp(){return`<div class="card"><h2>Assinatura padrão</h2>${!S.assinatura&&window.ASSIN_CIFRADA?'<label>Código da assinatura do Claython<input id="codAssin" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label><button class="b" data-a="ativarAssin">Ativar assinatura</button><p class="mu">Digite uma vez só. Se preferir, desenhe ou envie uma foto abaixo.</p>':''}${S.assinatura?`<img class="assin" src="${esc(S.assinatura)}" alt="Assinatura cadastrada"><div class="row"><button class="o del" data-a="delAssin">Remover</button></div><p class="mu">Para trocar, desenhe ou envie outra.</p>`:''}<p class="mu">Desenhe com o dedo no quadro:</p><canvas id="pad" width="900" height="300"></canvas><div class="row"><button class="b" data-a="salvarPad">Salvar desenho</button><button class="o" data-a="limparPad">Limpar</button></div><label style="margin-top:12px">Ou envie uma foto da assinatura em papel branco<input type="file" id="fotoAssin" accept="image/*"></label></div><div class="card"><h2>Dados da empresa</h2><p class="mu">Estes dados saem no texto e no rodapé dos documentos. O logotipo do topo é fixo.</p>${Object.entries(CE).map(([k,v])=>`<label>${v}<input data-e="${k}" value="${esc(S.empresa[k])}"></label>`).join('')}<button class="b" data-a="salvarEmp">Salvar dados</button></div>`}
 /* ---------- configurações ---------- */
 const PADROES={validade:['Validade do orçamento (dias)','15'],sinal:['Sinal (%)','50'],garantia:['Garantia (dias)','90'],forma:['Forma de pagamento','PIX ou transferência bancária'],prazo:['Prazo de entrega/execução',''],local:['Local de entrega/execução','']};
 const temaAtual=()=>lsGet('cr-tema')||'auto';
@@ -267,12 +291,21 @@ function recorta(fonte,w,h){const c=document.createElement('canvas');c.width=w;c
  const lum=i=>d[i]*.3+d[i+1]*.59+d[i+2]*.11;let papel=0,n=0;for(let i=0;i<d.length;i+=40)if(d[i+3]>200){papel+=lum(i);n++}papel=n>w*h/20?papel/n:255;
  let x0=w,y0=h,x1=0,y1=0;for(let i=0;i<d.length;i+=4){const a=d[i+3]<20?0:Math.max(0,Math.min(1,(papel-lum(i)-35)/60));d[i+3]=Math.round(a*255);if(a>.5){const x=i/4%w,y=i/4/w|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}}
  if(x1-x0<20||y1-y0<5)return'';g.putImageData(im,0,0);const o=document.createElement('canvas'),k=Math.min(1,500/(x1-x0+1));o.width=Math.ceil((x1-x0+1)*k);o.height=Math.ceil((y1-y0+1)*k);o.getContext('2d').drawImage(c,x0,y0,x1-x0+1,y1-y0+1,0,0,o.width,o.height);return o.toDataURL('image/png')}
-/* a assinatura vai cifrada no site; só abre com o código */
+/* assinatura e dados bancários vão cifrados no site; só abrem com o código */
+const limpaCod=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+async function abreCifrado(cod,{sal,iv,dados}){
+ const b=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(limpaCod(cod)),'PBKDF2',false,['deriveKey']),k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b(sal),iterations:200000},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(iv)},k,b(dados)));
+}
+/* preenche só o que ainda está em branco na Empresa */
+async function completaEmpresa(cod){
+ try{const d=JSON.parse(await abreCifrado(cod,window.EMPRESA_CIFRADA)),e={...S.empresa};for(const[k,v]of Object.entries(d))if(!e[k])e[k]=v;
+  await db.doc('config/empresa').set(e);S.empresa=e;render()}catch(x){console.error(x);msg('Não consegui preencher os dados bancários. Confira em Cadastros, Empresa.')}
+}
 async function ativarAssin(cod){
- const c=String(cod||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==12){msg('O código tem 12 letras e números.');return}
- const b=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0)),{sal,iv,dados}=window.ASSIN_CIFRADA;let img;
- try{const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveKey']),k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b(sal),iterations:200000},base,{name:'AES-GCM',length:256},false,['decrypt']);
-  img=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b(iv)},k,b(dados)))}catch{msg('Código incorreto.');return}
+ if(limpaCod(cod).length!==12){msg('O código tem 12 letras e números.');return}
+ let img;try{img=await abreCifrado(cod,window.ASSIN_CIFRADA)}catch{msg('Código incorreto.');return}
  await salvarAssin(img);
 }
 async function salvarAssin(img){if(!pronto){msg('Aguarde o carregamento.');return false}if(img&&!assinOk(img)){msg('Não consegui ler a assinatura. Tente outra foto, com fundo branco e boa luz.');return false}
@@ -305,8 +338,6 @@ document.addEventListener('click',async e=>{
   else if(a==='salvarPref'){await salvarPref({...S.pref,...Object.fromEntries([...document.querySelectorAll('[data-cf]')].map(x=>[x.dataset.cf,x.value.trim()]))})}
   else if(a==='aprPadrao'){if(!pronto)msg('Aguarde o carregamento.');else{const p={...S.pref,...Object.fromEntries(APR_K.map(k=>[k,D[k]]))};try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;msg('Textos padrão salvos.')}catch{msg('Não foi possível salvar.')}}}
   else if(a==='ativarAssin'){await ativarAssin($('#codAssin').value)}
-  else if(a==='finNovo'){await finNovo()}
-  else if(a==='finPagar'){const l=S.lanc[v];if(l){await gravar('lanc',v,{...l,pago:true,data:hoje()});finMes='';render();msg('Marcado como pago.')}}
   else if(a==='tutorial'){tutorial()}
   else if(a==='sair'){sair()}
   else if(a==='caseNovo'){caseForm('')}
