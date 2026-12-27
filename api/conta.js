@@ -46,7 +46,7 @@ module.exports = async (req, res) => {
 
     if (acao === 'entrar') {
       const { dado: c } = await L.ler('conta.json');
-      if (!L.iguais(scrypt(senha, c.sal), c.hash) || c.email !== email) return fim(401, { erro: 'E-mail ou senha incorretos.' });
+      if (!L.iguais(scrypt(senha, c.sal), c.hash) || (c.email && c.email !== email)) return fim(401, { erro: 'E-mail ou senha incorretos.' });
       const ok = await L.alterar('conta.json', a => ({ ...a, falhas: 0, bloqueadoAte: 0 }));
       L.abrirSessao(res, ok);
       return fim(200, {});

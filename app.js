@@ -32,14 +32,14 @@ const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}ca
 async function gravar(col,id,obj){
  if(!pronto){msg('Aguarde: os dados ainda estão carregando.');throw 0}
  const antes=S[col][id];if(obj)S[col][id]=obj;else delete S[col][id];
- try{if(db){const r=db.doc(col+'/'+id);obj?await r.set(obj):await r.delete()}else if(!lsSet(LS,S))throw 0}
+ try{if(db){const r=db.doc(col+'/'+id);obj?await r.set(obj):await r.delete();if(col==='lanc'&&db.parcelas)await lancRecentes().catch(()=>{})}else if(!lsSet(LS,S))throw 0}
  catch(e){if(antes)S[col][id]=antes;else delete S[col][id];msg(noSite&&e?.message||'Não foi possível salvar. Tente de novo.');throw e}
 }
 /* vários itens da mesma coleção de uma vez: ou grava tudo, ou nada */
 async function gravarVarios(col,itens){
  if(!db?.lote){for(const[id,o]of Object.entries(itens))await gravar(col,id,o);return}
  if(!pronto){msg('Aguarde: os dados ainda estão carregando.');throw 0}
- try{await db.lote(col,Object.entries(itens).map(([id,obj])=>({id,obj})));for(const[id,o]of Object.entries(itens))if(o===null)delete S[col][id];else S[col][id]=o}
+ try{await db.lote(col,Object.entries(itens).map(([id,obj])=>({id,obj})));for(const[id,o]of Object.entries(itens))if(o===null)delete S[col][id];else S[col][id]=o;if(col==='lanc'&&db.parcelas)await lancRecentes().catch(()=>{})}
  catch(e){msg(e?.message||'Não foi possível salvar. Tente de novo.');throw e}
 }
 async function salvarEmpresa(e){if(!pronto){msg('Aguarde o carregamento.');return}

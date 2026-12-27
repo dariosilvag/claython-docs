@@ -4,13 +4,14 @@ let finMes='',finFiltro='mes',finBusca='';
 const FIN_CAT=['Serviço','Venda de insumos','Material','Mão de obra','Transporte','Ferramentas','Impostos','Outros'];
 const ehData=x=>/^\d{4}-\d{2}-\d{2}$/.test(x);
 /* data = quando foi pago (ou vence, se em aberto); venc = vencimento original */
-const lancLimpo=o=>{const data=ehData(o?.data)?o.data:hoje();return{tipo:o?.tipo==='saida'?'saida':'entrada',desc:String(o?.desc||''),valor:String(o?.valor||''),data,venc:ehData(o?.venc)?o.venc:data,pago:!!o?.pago,cliente:String(o?.cliente||''),cat:FIN_CAT.includes(o?.cat)?o.cat:'Outros'}};
+const lancLimpo=o=>{const data=ehData(o?.data)?o.data:hoje();return{tipo:o?.tipo==='saida'?'saida':'entrada',desc:String(o?.desc||''),valor:String(o?.valor||''),data,venc:ehData(o?.venc)?o.venc:data,pago:!!o?.pago,cliente:String(o?.cliente||''),cat:FIN_CAT.includes(o?.cat)?o.cat:'Outros',...(o?.ref?{ref:String(o.ref),...(o.total!==undefined?{total:String(o.total)}:{}),...(o.rec?{rec:String(o.rec)}:{})}:{})}};
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const somaMes=(m,n)=>{const[a,b]=m.split('-').map(Number),t=a*12+b-1+n;return`${Math.floor(t/12)}-${String(t%12+1).padStart(2,'0')}`};
 /* mesmo dia nos meses seguintes, sem estourar o fim do mês */
 const mesDia=(data,n)=>{const m=somaMes(data.slice(0,7),n),[a,b]=m.split('-').map(Number),d=Math.min(+data.slice(8),new Date(a,b,0).getDate());return`${m}-${String(d).padStart(2,'0')}`};
 const atrasado=l=>!l.pago&&l.data<hoje();
-const lancs=()=>Object.entries(S.lanc).map(([id,l])=>[id,lancLimpo(l)]);
+/* parcela já coberta por recibos fica com zero e não aparece */
+const lancs=()=>Object.entries(S.lanc).map(([id,l])=>[id,lancLimpo(l)]).filter(([,l])=>!(l.ref&&!num(l.valor)));
 const somaV=x=>x.reduce((a,[,l])=>r2(a+num(l.valor)),0);
 const paraCentavos=v=>r2(v).toFixed(2).replace('.',',');
 function linkCobranca(l){

@@ -1,4 +1,5 @@
 const L = require('./_loja');
+const P = require('./_parcelas');
 const COLECOES = ['clientes', 'itens', 'documentos', 'cases', 'lanc', 'config'];
 const LIMITE = 4_000_000; /* cada coleção precisa caber na resposta de uma função */
 
@@ -31,6 +32,26 @@ module.exports = async (req, res) => {
     }
     if (req.method !== 'POST') return fim(405, { erro: 'Método não permitido.' });
 
+    /* mensalidades: contrato e recibo calculados sobre o saldo atual, na mesma gravação */
+    if (req.method === 'POST' && (req.body?.contrato || req.body?.recibo)) {
+      const { contrato: c, recibo: r } = req.body;
+      const id = i => typeof i === 'string' && /^[a-z0-9]{1,50}$/i.test(i);
+      const data = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
+      const inteiro = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
+      const t = c?.termos;
+      const ok = c
+        ? id(c.id) && inteiro(c.antesN, 120) && (t === null || (inteiro(t?.n, 120) && t.v >= 0 && data(t.p) && typeof t.num === 'string' && typeof t.cli === 'string'))
+        : id(r.id) && id(r.ctr) && inteiro(r.parcela, 120) && r.valor > 0 && data(r.data) && typeof r.num === 'string';
+      if (!ok) return fim(400, { erro: 'Pedido inválido.' });
+      let feito = true;
+      await L.alterar('dados/lanc.json', atual => {
+        const todos = { ...(atual || {}) };
+        if (c) P.contrato(todos, c); else feito = P.recibo(todos, r);
+        return todos;
+      });
+      return fim(200, { feito });
+    }
+
     /* um ou vários itens da mesma coleção, gravados de uma vez só (tudo ou nada) */
     const { col, id, obj, ops = [{ id, obj }] } = req.body || {};
     const idOk = i => typeof i === 'string' && /^[a-z0-9]{1,60}$/i.test(i) && !(i in Object.prototype);
@@ -40,7 +61,8 @@ module.exports = async (req, res) => {
     await L.alterar(`dados/${col}.json`, atual => {
       const todos = { ...(atual || {}) };
       recusa = null;
-      for (const o of ops) {
+      if (col === 'lanc') P.aplica(todos, ops);
+      for (const o of col === 'lanc' ? [] : ops) {
         if (o.obj === null) { delete todos[o.id]; continue; }
         const numero = col === 'documentos' && o.obj.numero;
         if (numero && todos[o.id]?.numero !== numero && Object.entries(todos).some(([k, d]) => k !== o.id && d.numero === numero)) recusa = [409, 'Esse número acabou de ser usado em outro aparelho. Toque de novo para salvar.'];
