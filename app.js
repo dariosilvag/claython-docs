@@ -35,6 +35,13 @@ async function gravar(col,id,obj){
  try{if(db){const r=db.doc(col+'/'+id);obj?await r.set(obj):await r.delete()}else if(!lsSet(LS,S))throw 0}
  catch(e){if(antes)S[col][id]=antes;else delete S[col][id];msg(noSite&&e?.message||'Não foi possível salvar. Tente de novo.');throw e}
 }
+/* vários itens da mesma coleção de uma vez: ou grava tudo, ou nada */
+async function gravarVarios(col,itens){
+ if(!db?.lote){for(const[id,o]of Object.entries(itens))await gravar(col,id,o);return}
+ if(!pronto){msg('Aguarde: os dados ainda estão carregando.');throw 0}
+ try{await db.lote(col,Object.entries(itens).map(([id,obj])=>({id,obj})));Object.assign(S[col],itens)}
+ catch(e){msg(e?.message||'Não foi possível salvar. Tente de novo.');throw e}
+}
 async function salvarEmpresa(e){if(!pronto){msg('Aguarde o carregamento.');return}
  try{if(db)await db.doc('config/empresa').set(e);else{S.empresa=e;if(!lsSet(LS,S))throw 0}S.empresa=e;msg('Dados da empresa salvos.')}catch{msg('Não foi possível salvar.')}}
 async function iniciar(){
@@ -222,8 +229,9 @@ async function salvarDoc(){
   if(!D.numero||!D.numero.startsWith(TIPOS[D.tipo][0])){
   if(db){try{const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}catch{msg('Sem conexão para numerar o documento. Tente de novo.');return false}}
   D.numero=proximo(D.tipo,D.data||hoje())}
- await gravar('documentos',D.id,structuredClone(D));
- if(D.tipo==='rec')await gravar('lanc',D.id,lancLimpo({desc:D.numero+' · '+D.refRec,valor:D.valorRec,data:D.data,pago:true,cliente:D.semCliente?'':D.clienteNome.trim()}));
+ const anterior=S.documentos[D.id]?.numero;
+ try{await gravar('documentos',D.id,structuredClone(D))}catch(x){if(D.numero!==anterior)D.numero='';lsSet(DR,D);throw x}
+ if(D.tipo==='rec')await gravar('lanc',D.id,lancLimpo({desc:D.numero+' · '+D.refRec,valor:D.valorRec,data:D.data,pago:true,cliente:D.semCliente?'':D.clienteNome.trim(),cat:S.lanc[D.id]?.cat||'Serviço'}));
  if(D.semCliente||!D.clienteNome.trim()){lsSet(DR,D);return true}
  const k=Object.keys(S.clientes).find(i=>S.clientes[i].nome.trim().toLowerCase()===D.clienteNome.trim().toLowerCase())||uid();
  const v0=S.clientes[k]||{},c={nome:D.clienteNome.trim(),doc:D.clienteDoc||v0.doc||'',end:D.clienteEnd||v0.end||'',fone:D.clienteFone||v0.fone||'',email:D.clienteEmail||v0.email||''};

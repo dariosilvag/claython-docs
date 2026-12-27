@@ -74,27 +74,32 @@ function finDialogo(titulo,corpo,aoSalvar){
 }
 function finForm(id){
  const l=id?lancLimpo(S.lanc[id]):lancLimpo({data:hoje(),cat:'Serviço'});
+ /* lançamento de recibo: valor e data vêm do documento; aqui só muda a categoria */
+ const doRecibo=S.documentos[id]?.tipo==='rec',trava=doRecibo?' disabled':'';
  const op=(v,r,at)=>`<option value="${v}"${v===at?' selected':''}>${r}</option>`;
+ const ids=uid();
  finDialogo(id?'Editar lançamento':'Novo lançamento',`
- <div class="g2"><label>Tipo<select name="tipo">${op('entrada','Entrada',l.tipo)}${op('saida','Despesa',l.tipo)}</select></label><label>Situação<select name="pago">${op('','Em aberto',l.pago?'1':'')}${op('1','Já pago',l.pago?'1':'')}</select></label></div>
- <label>Descrição<input name="desc" value="${esc(l.desc)}" placeholder="ex.: Reforma do bloco B"></label>
- <div class="g2"><label>${id?'Valor (R$)':'Valor total (R$)'}<input name="valor" inputmode="decimal" value="${esc(l.valor)}"></label><label>${l.pago?'Data':'Vencimento'}<input name="data" type="date" value="${l.data}"></label></div>
+ <div class="g2"><label>Tipo<select name="tipo"${trava}>${op('entrada','Entrada',l.tipo)}${op('saida','Despesa',l.tipo)}</select></label><label>Situação<select name="pago"${trava}>${op('','Em aberto',l.pago?'1':'')}${op('1','Já pago',l.pago?'1':'')}</select></label></div>
+ <label>Descrição<input name="desc"${trava} value="${esc(l.desc)}" placeholder="ex.: Reforma do bloco B"></label>
+ <div class="g2"><label>${id?'Valor (R$)':'Valor total (R$)'}<input name="valor" inputmode="decimal" value="${esc(l.valor)}"${trava}></label><label>${l.pago?'Data':'Vencimento'}<input name="data" type="date" value="${l.data}"${trava}></label></div>
  <div class="g2"><label>Categoria<select name="cat">${FIN_CAT.map(c=>op(c,c,l.cat)).join('')}</select></label>${id?'':'<label>Parcelas<input name="parc" type="number" inputmode="numeric" min="1" max="36" value="1"></label>'}</div>
- <label>Cliente (opcional)<input name="cliente" list="finClientes" value="${esc(l.cliente)}"></label><datalist id="finClientes">${Object.values(S.clientes).map(c=>`<option value="${esc(c.nome)}">`).join('')}</datalist>`,
+ <label>Cliente (opcional)<input name="cliente"${trava} list="finClientes" value="${esc(l.cliente)}"></label><datalist id="finClientes">${Object.values(S.clientes).map(c=>`<option value="${esc(c.nome)}">`).join('')}</datalist>${doRecibo?'<p class="mu">Veio de um recibo: para mudar valor, data ou cliente, edite o recibo em Documento, Salvos.</p>':''}`,
  async v=>{
+  if(doRecibo){await gravar('lanc',id,{...l,cat:v('cat')});return}
   const total=num(v('valor')),n=id?1:Math.floor(+v('parc')||1),data=v('data');
   if(!v('desc')||total<=0)return'Informe a descrição e o valor.';
   if(!ehData(data))return'Informe a data.';
   if(n<1||n>36||Math.round(total*100)<n)return'Confira o número de parcelas (de 1 a 36).';
   const base={tipo:v('tipo'),desc:v('desc'),cat:v('cat'),cliente:v('cliente'),pago:!!v('pago')};
   if(id)await gravar('lanc',id,lancLimpo({...base,valor:v('valor'),data,venc:l.pago&&base.pago?l.venc:data}));
-  else{const cent=Math.round(total*100),parte=Math.floor(cent/n);
-   for(let i=0;i<n;i++){const d=mesDia(data,i);await gravar('lanc',uid(),lancLimpo({...base,desc:n>1?`${base.desc} (${i+1}/${n})`:base.desc,valor:paraCentavos((i===n-1?cent-parte*(n-1):parte)/100),data:d,venc:d,pago:base.pago&&i===0}))}}
+  else{const cent=Math.round(total*100),parte=Math.floor(cent/n),novos={};
+   for(let i=0;i<n;i++){const d=mesDia(data,i);novos[ids+'p'+i]=lancLimpo({...base,desc:n>1?`${base.desc} (${i+1}/${n})`:base.desc,valor:paraCentavos((i===n-1?cent-parte*(n-1):parte)/100),data:d,venc:d,pago:base.pago&&i===0})}
+   await gravarVarios('lanc',novos)}
   finMes=data.slice(0,7);
  });
 }
 function finPagar(id){
- const l=lancLimpo(S.lanc[id]),e=l.tipo==='entrada';
+ const l=lancLimpo(S.lanc[id]),e=l.tipo==='entrada',idParte=uid();
  finDialogo(e?'Registrar recebimento':'Registrar pagamento',`<p><b>${esc(l.desc)}</b><br><span class="mu">Em aberto: ${brl(num(l.valor))}</span></p>
  <div class="g2"><label>Valor (R$)<input name="valor" inputmode="decimal" value="${paraCentavos(num(l.valor))}"></label><label>Data<input name="data" type="date" value="${hoje()}"></label></div><p class="mu">Se for só uma parte, digite o valor: o restante continua em aberto.</p>`,
  async v=>{
@@ -102,8 +107,7 @@ function finPagar(id){
   if(pago<=0||pago>devido)return'Informe um valor entre zero e '+brl(devido)+'.';
   if(!ehData(data))return'Informe a data.';
   if(pago<devido){
-   await gravar('lanc',uid(),{...l,desc:l.desc+' (parte)',valor:paraCentavos(pago),data,pago:true});
-   await gravar('lanc',id,{...l,valor:paraCentavos(devido-pago)});
+   await gravarVarios('lanc',{[idParte]:{...l,desc:l.desc+' (parte)',valor:paraCentavos(pago),data,pago:true},[id]:{...l,valor:paraCentavos(devido-pago)}});
   }else await gravar('lanc',id,{...l,data,pago:true});
   finMes=data.slice(0,7);
  });

@@ -18,17 +18,25 @@ module.exports = async (req, res) => {
     }
     if (req.method !== 'POST') return fim(405, { erro: 'Método não permitido.' });
 
-    const { col, id, obj } = req.body || {};
-    if (!COLECOES.includes(col) || typeof id !== 'string' || !/^[a-z0-9]{1,60}$/i.test(id) || id in Object.prototype) return fim(400, { erro: 'Pedido inválido.' });
-    if (obj !== null && (typeof obj !== 'object' || Array.isArray(obj))) return fim(400, { erro: 'Pedido inválido.' });
-    let cheio = false;
+    /* um ou vários itens da mesma coleção, gravados de uma vez só (tudo ou nada) */
+    const { col, id, obj, ops = [{ id, obj }] } = req.body || {};
+    const idOk = i => typeof i === 'string' && /^[a-z0-9]{1,60}$/i.test(i) && !(i in Object.prototype);
+    const objOk = o => o === null || (typeof o === 'object' && !Array.isArray(o));
+    if (!COLECOES.includes(col) || !Array.isArray(ops) || !ops.length || ops.length > 100 || !ops.every(o => o && idOk(o.id) && objOk(o.obj))) return fim(400, { erro: 'Pedido inválido.' });
+    let recusa = null;
     await L.alterar(`dados/${col}.json`, atual => {
       const todos = { ...(atual || {}) };
-      if (obj === null) delete todos[id]; else todos[id] = obj;
-      cheio = obj !== null && Buffer.byteLength(JSON.stringify(todos)) > LIMITE;
-      return cheio ? undefined : todos;
+      recusa = null;
+      for (const o of ops) {
+        if (o.obj === null) { delete todos[o.id]; continue; }
+        const numero = col === 'documentos' && o.obj.numero;
+        if (numero && todos[o.id]?.numero !== numero && Object.entries(todos).some(([k, d]) => k !== o.id && d.numero === numero)) recusa = [409, 'Esse número acabou de ser usado em outro aparelho. Toque de novo para salvar.'];
+        todos[o.id] = o.obj;
+      }
+      if (!recusa && ops.some(o => o.obj !== null) && Buffer.byteLength(JSON.stringify(todos)) > LIMITE) recusa = [413, 'Espaço cheio nesta área. Apague itens antigos (ou fotos de cases).'];
+      return recusa ? undefined : todos;
     });
-    if (cheio) return fim(413, { erro: 'Espaço cheio nesta área. Apague itens antigos (ou fotos de cases).' });
+    if (recusa) return fim(recusa[0], { erro: recusa[1] });
     return fim(200, {});
   } catch (e) {
     console.error('dados', e);

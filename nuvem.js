@@ -11,7 +11,8 @@ const Nuvem=(()=>{
  const colecao=c=>lidas[c]||(lidas[c]=api('dados?col='+c).then(j=>j.docs));
  const enviar=async(caminho,obj)=>{const[col,id]=caminho.split('/');await api('dados',{col,id,obj});delete lidas[col]};
  const db={
-  collection:c=>({get:async()=>({docs:Object.entries(await colecao(c)).map(([id,d])=>({id,data:()=>d}))})}),
+  lote:async(col,ops)=>{await api('dados',{col,ops});delete lidas[col]},
+  collection:c=>({get:async()=>(delete lidas[c],{docs:Object.entries(await colecao(c)).map(([id,d])=>({id,data:()=>d}))})}),
   doc:caminho=>({
    get:async()=>{const[col,id]=caminho.split('/'),d=(await colecao(col))[id];return{exists:!!d,data:()=>d}},
    set:o=>enviar(caminho,o),delete:()=>enviar(caminho,null)})
