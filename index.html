@@ -99,6 +99,9 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .fin-d{width:min(440px,calc(100vw - 20px));max-height:90dvh;overflow-y:auto;border:1px solid var(--ln);border-radius:16px;background:var(--card);color:var(--tx);padding:16px}.fin-d::backdrop{background:#06283daa}
 /* no iPhone, campos de data e de texto não podem empurrar a coluna */
 input,select,textarea{min-width:0;max-width:100%}input[type=date]{-webkit-appearance:none;appearance:none;min-height:42px;display:block}input[type=date]::-webkit-date-and-time-value{text-align:left}.g2>*{min-width:0}
+/* celular e tablet: os botões de cada grupo dividem a largura toda, sem sobras */
+@media(max-width:899px){#app .row>button{flex:1 1 90px}#app .chips>button{flex:1 1 130px}}
+@media(max-width:619px){#app .lst>.row{width:100%}}
 </style></head><body>
 <header><div class="topo"><img id="marca" alt="Logo CR" width="56" height="56"><div><h1>CLAYTHON ROBERT</h1><div class="lema">SERVIÇOS &amp; INSUMOS</div><small id="modo">Carregando dados…</small></div><button id="cfg" type="button" data-a="aba" data-v="cfg" aria-label="Configurações" title="Configurações"></button></div><nav id="nav"></nav></header>
 <main id="app"></main><div id="msg" role="status"></div>
