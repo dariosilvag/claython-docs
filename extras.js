@@ -162,8 +162,16 @@ async function wordDoc(B){
  const tabela=(larguras,linhasT,borda=fio)=>new X.Table({width:{size:larguras.reduce((a,b)=>a+b),type:X.WidthType.DXA},columnWidths:larguras,borders:{top:borda,bottom:borda,left:sem,right:sem,insideHorizontal:borda,insideVertical:sem},rows:linhasT});
  const fundo={shading:{fill:CREME,type:X.ShadingType.CLEAR,color:'auto'}},dir={alignment:X.AlignmentType.RIGHT},centro={alignment:X.AlignmentType.CENTER};
  const corpo=[],sigs=[];
+ const assinaturas=async()=>{if(!sigs.length)return;const col=sigs.length>1?2:1,lin=[];
+  for(let i=0;i<sigs.length;i+=col){const cs=[];for(const[nome,papel,assin]of sigs.slice(i,i+col))
+    cs.push(cel([P(assin?await img(assin,220,80):t(''),{...centro,spacing:{before:assin?200:700}}),P(t(nome,{bold:true,size:20}),{...centro,border:{top:{style:X.BorderStyle.SINGLE,size:6,color:'1B2430',space:4}},indent:{left:250,right:250}}),P(t(String(papel).toUpperCase(),{bold:true,size:16,color:AZUL}),centro)],W/col));
+   while(cs.length<col)cs.push(cel(P(t('')),W/col));lin.push(new X.TableRow({cantSplit:true,children:cs}))}
+  corpo.push(P(t('')),tabela(Array(col).fill(W/col),lin,sem))
+  sigs.length=0};
  for(const[k,a,b,c]of B){
   if(k==='sig'){sigs.push([a,b,c]);continue}
+  if(k==='quebra'){await assinaturas();corpo.push(P(new X.PageBreak()));continue}
+  if(k==='dir'){corpo.push(P(t(a,{italics:true}),{...dir,spacing:{after:200}}));continue}
   if(k==='title')corpo.push(P(t(a,{bold:true,size:34,color:NAVY}),centro));
   else if(k==='sub')corpo.push(P(t(a,{italics:true,size:21,color:'646C78'}),{...centro,spacing:{after:200}}));
   else if(k==='h')corpo.push(P(t(a.toUpperCase(),{bold:true,size:21,color:AZUL}),{keepNext:true,spacing:{before:200,after:100}}));
@@ -177,11 +185,7 @@ async function wordDoc(B){
    const lin=[];for(let i=0;i<cels.length;i+=2)lin.push(new X.TableRow({cantSplit:true,children:[cels[i],cels[i+1]||cel(P(t('')),W/2)]}));
    corpo.push(P(t(b.toUpperCase(),{bold:true,size:21,color:AZUL}),{keepNext:true,spacing:{before:200,after:100}}),tabela([W/2,W/2],lin,sem))}
  }
- if(sigs.length){const col=sigs.length>1?2:1,lin=[];
-  for(let i=0;i<sigs.length;i+=col){const cs=[];for(const[nome,papel,assin]of sigs.slice(i,i+col))
-    cs.push(cel([P(assin?await img(assin,220,80):t(''),{...centro,spacing:{before:assin?200:700}}),P(t(nome,{bold:true,size:20}),{...centro,border:{top:{style:X.BorderStyle.SINGLE,size:6,color:'1B2430',space:4}},indent:{left:250,right:250}}),P(t(String(papel).toUpperCase(),{bold:true,size:16,color:AZUL}),centro)],W/col));
-   while(cs.length<col)cs.push(cel(P(t('')),W/col));lin.push(new X.TableRow({cantSplit:true,children:cs}))}
-  corpo.push(P(t('')),tabela(Array(col).fill(W/col),lin,sem))}
+ await assinaturas();
  const rod=s=>P(t(s,{size:16,color:'646C78'}),centro);
  const doc=new X.Document({styles:{default:{document:{run:{font:'Garamond',size:23,color:'1B2430'}}}},sections:[{
   properties:{page:{size:{width:11906,height:16838},margin:{top:2100,bottom:1500,left:1133,right:1133,header:400,footer:400}}},
@@ -231,6 +235,7 @@ function textoEnvio(d){
  const its=usados(d).map(i=>i.desc.trim()),que=its.slice(0,3).join(', ')+(its.length>3?' e outros itens':'');
  const valor=d.modal==='mensal'?`${brl(total(d))} por mês, durante ${nMeses(d)} meses`:brl(total(d));
  const corpo={
+  pro:()=>`Segue a proposta técnica e comercial ${d.numero} referente a: ${d.proRef.trim().replace(/\.+$/,'')}.\nValor: ${brl(num(d.proValor))}${d.modal==='mensal'?' por mês':''}.\n\nQualquer dúvida, é só me chamar.`,
   orc:()=>`Segue o orçamento ${d.numero} referente a: ${que}.\nValor: ${valor}.\nVálido até ${dt(validoAte(d))}.\n\nQualquer dúvida, é só me chamar. Estando de acordo, me confirme por aqui para combinarmos o serviço.`,
   ctr:()=>`Segue o contrato ${d.numero} referente a: ${que}.\nValor: ${valor}.\n\nConfira com calma e, estando tudo certo, me devolva assinado.`,
   rec:()=>`Segue o recibo ${d.numero}, no valor de ${brl(num(d.valorRec))}, referente a ${d.refRec.trim().replace(/\.+$/,'')}.`,

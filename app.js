@@ -1,6 +1,6 @@
 'use strict';
 const EMP={razao:'69 922 727 CLAYTHON ROBERT BARROSO',fantasia:'Claython Robert',resp:'Claython Robert Barroso',cnpj:'69.922.727/0001-22',endereco:'',cidade:'Manaus/AM',email:'claythonrobert@gmail.com',fone:'(92) 99439-4385',banco:'',agencia:'',conta:'',pix:'69.922.727/0001-22'};
-const TIPOS={orc:['ORC','Orçamento'],ctr:['CTR','Contrato'],rec:['REC','Recibo'],rel:['REL','Relatório de entrega'],apr:['APR','Apresentação']};
+const TIPOS={orc:['ORC','Orçamento'],pro:['PRO','Proposta'],ctr:['CTR','Contrato'],rec:['REC','Recibo'],rel:['REL','Relatório de entrega'],apr:['APR','Apresentação']};
 const S={empresa:{...EMP},clientes:{},itens:{},documentos:{},cases:{},lanc:{},assinatura:'',pref:{}};
 const assinOk=a=>typeof a==='string'&&a.startsWith('data:image/png;base64,')&&a.length<200000;
 let db=null,dl=null,pronto=false,tab='doc',D;
@@ -75,15 +75,16 @@ async function trazerDoAparelho(){
 }
 /* ---------- documento ---------- */
 const novoItem=()=>({cat:'servico',desc:'',un:'un',qtd:'1',valor:''});
-const novo=(tipo='orc')=>({id:uid(),tipo,numero:'',data:hoje(),clienteNome:'',clienteDoc:'',clienteEnd:'',clienteFone:'',clienteEmail:'',itens:[novoItem()],desconto:'',frete:'',validade:'15',prazo:'',inicio:'',local:'',sinal:'50',forma:'PIX ou transferência bancária',garantia:'90',obs:'',valorRec:'',refRec:'',semCliente:false,semAssin:false,...extrasPadrao(),...aprPadrao(),...Object.fromEntries(['validade','sinal','garantia','forma','prazo','local'].filter(k=>typeof S.pref?.[k]==='string').map(k=>[k,S.pref[k]]))});
+const novo=(tipo='orc')=>({id:uid(),tipo,numero:'',data:hoje(),clienteNome:'',clienteDoc:'',clienteEnd:'',clienteFone:'',clienteEmail:'',itens:[novoItem()],desconto:'',frete:'',validade:'15',prazo:'',inicio:'',local:'',sinal:'50',forma:'PIX ou transferência bancária',garantia:'90',obs:'',valorRec:'',refRec:'',semCliente:false,semAssin:false,...extrasPadrao(),...aprPadrao(),...proPadrao(),...Object.fromEntries(['validade','sinal','garantia','forma','prazo','local'].filter(k=>typeof S.pref?.[k]==='string').map(k=>[k,S.pref[k]]))});
 const sub=(d,c)=>r2(d.itens.filter(i=>!c||i.cat===c).reduce((a,i)=>a+r2(num(i.qtd)*num(i.valor)),0));
 const total=d=>r2(sub(d)-num(d.desconto)+num(d.frete));
 const usados=d=>d.itens.filter(i=>i.desc.trim());
-function normaliza(o){const d=Object.assign(novo(),o);d.itens=Array.isArray(d.itens)&&d.itens.length?d.itens.map(i=>({...novoItem(),...i,desc:String(i?.desc??'')})):[novoItem()];for(const k of['data','numero','clienteNome','refRec','obs'])d[k]=String(d[k]??'');if(!TIPOS[d.tipo])d.tipo='orc';for(const k of['aprServico','aprValor',...APR_K])d[k]=String(d[k]??'');if(!Array.isArray(d.aprCases))d.aprCases=[];return normalizaExtras(d)}
+function normaliza(o){const d=Object.assign(novo(),o);d.itens=Array.isArray(d.itens)&&d.itens.length?d.itens.map(i=>({...novoItem(),...i,desc:String(i?.desc??'')})):[novoItem()];for(const k of['data','numero','clienteNome','refRec','obs'])d[k]=String(d[k]??'');if(!TIPOS[d.tipo])d.tipo='orc';for(const k of['aprServico','aprValor',...APR_K])d[k]=String(d[k]??'');if(!Array.isArray(d.aprCases))d.aprCases=[];return normalizaExtras(normalizaPro(d))}
 function validar(d){
  if(d.tipo==='apr')return linhas(d.aprServicos).length||d.aprCases.length?'':'Liste o que você faz ou marque pelo menos um case.';
  if(!d.semCliente&&!d.clienteNome.trim())return'Informe o nome do cliente.';
  if(d.tipo==='rel')return!d.relTitulo.trim()?'Informe qual foi o serviço.':!linhas(d.relServicos).length?'Liste os serviços executados.':'';
+ if(d.tipo==='pro')return validarPro(d);
  if(d.tipo==='rec'){if(num(d.valorRec)<=0)return'Informe o valor recebido.';if(!d.refRec.trim())return'Informe a que se refere o recibo.';return''}
  if(!usados(d).length)return'Adicione pelo menos um item com descrição.';
  if(d.itens.some(i=>!i.desc.trim()&&num(i.valor)))return'Há um item com valor e sem descrição.';
@@ -99,6 +100,7 @@ function blocosBase(d){
  const E=S.empresa,assin=d.semAssin?'':S.assinatura,B=[],H=t=>B.push(['h',t]),P=t=>B.push(['p',t]);
  const L='____________________________',nomeCli=d.semCliente?'':d.clienteNome;
  if(d.tipo==='rel')return blocosRel(d,assin);
+ if(d.tipo==='pro')return blocosPro(d,assin);
  if(d.semCliente)d={...d,clienteNome:L+L,clienteDoc:'',clienteEnd:'',clienteFone:'',clienteEmail:''};
  const emBranco=`\nNome: ${L+L}\nCPF/CNPJ: ${L}\nEndereço: ${L+L}\nTelefone: ${L}   E-mail: ${L}`;
  const cli=d.semCliente?emBranco:`${d.clienteNome}, CPF/CNPJ ${d.clienteDoc||'____________________'}, endereço: ${d.clienteEnd||'________________________________________'}${d.clienteFone?', telefone '+d.clienteFone:''}${d.clienteEmail?', e-mail '+d.clienteEmail:''}`;
@@ -176,6 +178,8 @@ function pdf(B){
   sigs=[]};
  B.forEach(([k,a,b,img])=>{
   if(k==='sig'){sigs.push([a,b,img]);return}
+  if(k==='quebra'){assinaturas();nova();return}
+  if(k==='dir'){cabe(8);fonte(11,'italic');p.text(limpa(a),R,y,{align:'right'});y+=8;return}
   if(k==='aviso'){fonte(12,'bold',[185,40,40]);p.text(limpa(a),105,y,{align:'center'});y+=8;return}
   if(k==='title'){quebra(a,W,17,'bold').forEach(l=>{fonte(17,'bold',NAVY);p.text(l,105,y,{align:'center'});y+=7})}
   else if(k==='sub'){y-=1;fonte(11,'italic',MUDO);p.text(limpa(a),105,y,{align:'center'});y+=3.5;risco(96,114,y,OURO,.4);y+=8}
@@ -258,6 +262,7 @@ function derivar(tipo){
  const o=structuredClone(D);o.id=uid();o.tipo=tipo;o.ed={};o.numero='';o.data=hoje();
  if(tipo==='rec'){const t=total(o),s=r2(t*num(o.sinal)/100);o.valorRec=String(s>0?s:t).replace('.',',');o.refRec=`${s>0&&s<t?'sinal':'pagamento'} do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`;
   if(o.modal==='mensal'){o.valorRec=String(t).replace('.',',');o.parcela='1';o.refRec=`serviço mensal do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`}}
+ if(D.tipo==='pro'&&tipo==='ctr')o.itens=[{...novoItem(),desc:o.proRef.trim(),un:o.modal==='mensal'?'mês':'un',valor:o.proValor}],o.sinal='0',o.desconto='',o.frete='';
  if(tipo==='rel'){o.relRef=D.numero;o.relServicos=usados(o).filter(i=>i.cat==='servico').map(i=>i.desc).join('\n');o.relMateriais=usados(o).filter(i=>i.cat==='insumo').map(i=>i.desc).join('\n');o.relTitulo=o.relServicos.split('\n')[0]||''}
  if(D.tipo==='orc'&&tipo==='ctr')marcaSituacao(D.id,'aprovado').catch(()=>{});
  o.status='';o.mens=null;o.ctrId=tipo==='rec'&&D.tipo==='ctr'&&o.modal==='mensal'?D.id:'';
@@ -268,21 +273,21 @@ const marca=(k,rot)=>`<label class="chk"><input type="checkbox" data-c="${k}"${D
 const campo=(k,rot,extra='',v=D[k])=>`<label>${rot}<input data-k="${k}" value="${esc(v)}" ${extra}></label>`;
 const itemHtml=(i,n)=>`<div class="item" data-n="${n}"><div class="g2"><label>Tipo<select data-i="cat"><option value="servico"${i.cat==='servico'?' selected':''}>Serviço</option><option value="insumo"${i.cat==='insumo'?' selected':''}>Insumo</option></select></label><label>Unidade<input data-i="un" value="${esc(i.un)}"></label></div><label>Descrição<input data-i="desc" list="dlItens" value="${esc(i.desc)}"></label><div class="g3"><label>Qtd<input data-i="qtd" inputmode="decimal" value="${esc(i.qtd)}"></label><label>Valor unit. (R$)<input data-i="valor" inputmode="decimal" value="${esc(i.valor)}"></label><label>&nbsp;<button class="o del" data-a="rmItem" style="display:block;width:100%;margin-top:3px">Remover</button></label></div></div>`;
 function telaDoc(){
- const r=D.tipo==='rec',c=D.tipo==='ctr',ap=D.tipo==='apr',rl=D.tipo==='rel',men=D.modal==='mensal';
- return`<div class="duas"><div><div class="card"><div class="tipos" role="group" aria-label="Tipo de documento">${Object.entries(TIPOS).map(([k,v])=>`<button class="${D.tipo===k?'b':'o'}" data-a="tipo" data-v="${k}" aria-pressed="${D.tipo===k}">${v[1]}</button>`).join('')}</div><button class="o limpa" data-a="limpar">Limpar seleção</button><p class="mu">${D.numero?'Editando '+esc(D.numero):'Número gerado ao salvar'}</p><div class="g2">${campo('data',rl?'Data de execução':'Data','type="date"')}${D.tipo==='orc'?campo('validade','Validade (dias)','inputmode="numeric"'):''}</div>${ap||rl?'':telaModal()}</div>
+ const r=D.tipo==='rec',c=D.tipo==='ctr',ap=D.tipo==='apr',rl=D.tipo==='rel',pr=D.tipo==='pro',men=D.modal==='mensal';
+ return`<div class="duas"><div><div class="card"><div class="tipos" role="group" aria-label="Tipo de documento">${Object.entries(TIPOS).map(([k,v])=>`<button class="${D.tipo===k?'b':'o'}" data-a="tipo" data-v="${k}" aria-pressed="${D.tipo===k}">${v[1]}</button>`).join('')}</div><button class="o limpa" data-a="limpar">Limpar seleção</button><p class="mu">${D.numero?'Editando '+esc(D.numero):'Número gerado ao salvar'}</p><div class="g2">${campo('data',rl?'Data de execução':'Data','type="date"')}${D.tipo==='orc'?campo('validade','Validade (dias)','inputmode="numeric"'):''}</div>${ap||rl||pr?'':telaModal()}</div>
  <div class="card"><h2>Cliente</h2>${marca('semCliente','Sem cliente (deixar linhas para preencher à mão)')}${D.semCliente?'':`<button class="b sel-cli" data-a="cliHub">Selecionar cliente cadastrado</button>${campo('clienteNome','Nome / razão social','list="dlCli"')}<div class="g2">${campo('clienteDoc','CPF / CNPJ')}${campo('clienteFone','Telefone','inputmode="tel"')}</div>${r?'':campo('clienteEnd','Endereço')+campo('clienteEmail','E-mail','type="email"')}`}</div>
  ${ap?'':`<div class="card"><h2>Assinatura</h2>${S.assinatura?marca('semAssin','Sair sem a assinatura padrão'):'<p class="mu">Nenhuma assinatura cadastrada.</p><button class="o" data-a="aba" data-v="emp">Cadastrar assinatura</button>'}</div>`}</div><div>
- ${ap?telaApr():rl?telaRel():r?`<div class="card"><h2>Recibo</h2>${campo('valorRec','Valor recebido (R$)','inputmode="decimal"')}${campo('refRec','Referente a')}${campo('forma','Forma de pagamento')}</div>`:
+ ${ap?telaApr():pr?telaPro():rl?telaRel():r?`<div class="card"><h2>Recibo</h2>${campo('valorRec','Valor recebido (R$)','inputmode="decimal"')}${campo('refRec','Referente a')}${campo('forma','Forma de pagamento')}</div>`:
  `<div class="card"><h2>Serviços e insumos</h2><button class="b sel-cli" data-a="catHub">Escolher do catálogo</button><div id="itens">${D.itens.map(itemHtml).join('')}</div><div class="row" style="margin-top:8px"><button class="o" data-a="addItem">+ Item</button></div><div class="g2" style="margin-top:10px">${campo('desconto','Desconto (R$)','inputmode="decimal"')}${campo('frete','Frete / deslocamento (R$)','inputmode="decimal"')}</div><div class="tot" id="tot">Total: ${brl(total(D))}</div></div>
  <div class="card"><h2>Condições</h2><div class="g2">${men?'':campo('sinal','Sinal (%)','inputmode="numeric"')}${campo('garantia','Garantia (dias)','inputmode="numeric"')}</div>${campo('forma','Forma de pagamento')}${campo('prazo','Prazo de entrega/execução','placeholder="ex.: 10 dias úteis"')}${c?campo('inicio','Início previsto','type="date"'):''}${campo('local','Local de entrega/execução')}<label>${c?'Disposições especiais':'Observações'}<textarea data-k="obs">${esc(D.obs)}</textarea></label></div>${c?telaClausulas():''}`}
  </div></div>
- <div class="row acoes"><button class="b" data-a="zap">Enviar pelo WhatsApp</button><button class="b" data-a="pdf">Gerar PDF</button><button class="b" data-a="${ap?'pptx':'word'}">Gerar ${ap?'PowerPoint':'Word'}</button><button class="o" data-a="salvar">Salvar</button><button class="o" data-a="ver">Ver prévia</button>${D.numero&&!r&&!ap&&!rl?`${D.tipo==='orc'?'<button class="o" data-a="derivar" data-v="ctr">Virar contrato</button>':''}<button class="o" data-a="derivar" data-v="rel">Gerar relatório</button><button class="o" data-a="derivar" data-v="rec">Gerar recibo</button>`:''}</div>
+ <div class="row acoes"><button class="b" data-a="zap">Enviar pelo WhatsApp</button><button class="b" data-a="pdf">Gerar PDF</button><button class="b" data-a="${ap?'pptx':'word'}">Gerar ${ap?'PowerPoint':'Word'}</button><button class="o" data-a="salvar">Salvar</button><button class="o" data-a="ver">Ver prévia</button>${D.numero&&pr?'<button class="o" data-a="derivar" data-v="ctr">Virar contrato</button>':''}${D.numero&&!r&&!ap&&!rl&&!pr?`${D.tipo==='orc'?'<button class="o" data-a="derivar" data-v="ctr">Virar contrato</button>':''}<button class="o" data-a="derivar" data-v="rel">Gerar relatório</button><button class="o" data-a="derivar" data-v="rec">Gerar recibo</button>`:''}</div>
  <div id="prev" style="display:none;margin-top:12px"></div><datalist id="dlCli"></datalist><datalist id="dlItens"></datalist>`;
 }
 function atualizaListas(){const a=$('#dlCli'),b=$('#dlItens');if(a)a.innerHTML=Object.values(S.clientes).map(c=>`<option value="${esc(c.nome)}">`).join('');if(b)b.innerHTML=Object.values(S.itens).map(c=>`<option value="${esc(c.desc)}">`).join('')}
 const lista=(o,fn,vazio)=>Object.entries(o).length?Object.entries(o).map(fn).join(''):`<p class="mu">${vazio}</p>`;
 function telaHist(){const o=Object.fromEntries(Object.entries(S.documentos).sort((a,b)=>(b[1].data+b[1].numero).localeCompare(a[1].data+a[1].numero)));
- return resumoOrc()+`<div class="card"><h2>Documentos salvos</h2>${lista(o,([id,d])=>`<div class="lst"><div><b>${esc(d.numero)}</b> · ${esc(d.semCliente?'(cliente em branco)':d.clienteNome||'(sem cliente)')}<div class="mu">${dt(d.data)} · ${d.tipo==='apr'?esc(d.aprServico||'Apresentação comercial'):d.tipo==='rel'?esc(d.relTitulo):brl(d.tipo==='rec'?num(d.valorRec):total(d))+(mensal(d)&&d.tipo!=='rec'?'/mês':'')}</div>${situacaoHtml(id,d)}</div><div class="row"><button class="o" data-a="abrir" data-v="${esc(id)}">Abrir</button><button class="o del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div></div>`,'Nenhum documento ainda.')}</div>`}
+ return resumoOrc()+`<div class="card"><h2>Documentos salvos</h2>${lista(o,([id,d])=>`<div class="lst"><div><b>${esc(d.numero)}</b> · ${esc(d.semCliente?'(cliente em branco)':d.clienteNome||'(sem cliente)')}<div class="mu">${dt(d.data)} · ${d.tipo==='apr'?esc(d.aprServico||'Apresentação comercial'):d.tipo==='rel'?esc(d.relTitulo):d.tipo==='pro'?brl(num(d.proValor))+(d.modal==='mensal'?'/mês':''):brl(d.tipo==='rec'?num(d.valorRec):total(d))+(mensal(d)&&d.tipo!=='rec'?'/mês':'')}</div>${situacaoHtml(id,d)}</div><div class="row"><button class="o" data-a="abrir" data-v="${esc(id)}">Abrir</button><button class="o del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div></div>`,'Nenhum documento ainda.')}</div>`}
 function telaItens(){return`<div class="card"><h2>Novo item do catálogo</h2><label>Tipo<select id="nCat"><option value="servico">Serviço</option><option value="insumo">Insumo</option></select></label><label>Descrição<input id="nDesc"></label><div class="g2"><label>Unidade<input id="nUn" value="un"></label><label>Valor unit. (R$)<input id="nVal" inputmode="decimal"></label></div><button class="b" data-a="addCat">Adicionar</button></div><div class="card"><h2>Catálogo</h2>${lista(S.itens,([id,i])=>`<div class="lst"><div><b>${esc(i.desc)}</b><div class="mu">${i.cat==='insumo'?'Insumo':'Serviço'} · ${brl(num(i.valor))} / ${esc(i.un)}</div></div><button class="o del" data-a="excluir" data-col="itens" data-v="${esc(id)}">Excluir</button></div>`,'Cadastre aqui o que você vende com frequência. No documento, a descrição sugere e preenche o preço.')}</div>`}
 const CE={razao:'Razão social',fantasia:'Nome fantasia',resp:'Responsável',cnpj:'CNPJ',endereco:'Endereço da empresa',cidade:'Cidade/UF',email:'E-mail',fone:'WhatsApp',banco:'Banco',agencia:'Agência',conta:'Conta',pix:'Chave PIX'};
 function telaEmp(){return`<div class="card"><h2>Assinatura padrão</h2>${window.ASSIN_CIFRADA&&(!S.assinatura||!S.empresa.conta)?'<label>Código para trazer a assinatura e os dados do banco<input id="codAssin" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label><button class="b" data-a="ativarAssin">Trazer assinatura e banco</button><p class="mu">Digite uma vez só: fica salvo na nuvem.</p>':''}${S.assinatura?`<img class="assin" src="${esc(S.assinatura)}" alt="Assinatura cadastrada"><div class="row"><button class="o del" data-a="delAssin">Remover</button></div><p class="mu">Para trocar, desenhe ou envie outra.</p>`:''}<p class="mu">Desenhe com o dedo no quadro:</p><canvas id="pad" width="900" height="300"></canvas><div class="row"><button class="b" data-a="salvarPad">Salvar desenho</button><button class="o" data-a="limparPad">Limpar</button></div><label style="margin-top:12px">Ou envie uma foto da assinatura em papel branco<input type="file" id="fotoAssin" accept="image/*"></label></div><div class="card"><h2>Dados da empresa</h2><p class="mu">Estes dados saem no texto e no rodapé dos documentos. O logotipo do topo é fixo.</p>${Object.entries(CE).map(([k,v])=>`<label>${v}<input data-e="${k}" value="${esc(S.empresa[k])}"></label>`).join('')}<button class="b" data-a="salvarEmp">Salvar dados</button></div>`}
@@ -290,7 +295,7 @@ function telaEmp(){return`<div class="card"><h2>Assinatura padrão</h2>${window.
 const PADROES={validade:['Validade do orçamento (dias)','15'],sinal:['Sinal (%)','50'],garantia:['Garantia (dias)','90'],forma:['Forma de pagamento','PIX ou transferência bancária'],prazo:['Prazo de entrega/execução',''],local:['Local de entrega/execução','']};
 const temaAtual=()=>lsGet('cr-tema')||'auto';
 function aplicaTema(){const t=temaAtual();if(t==='auto')delete document.documentElement.dataset.tema;else document.documentElement.dataset.tema=t}
-const virgem=d=>!d.numero&&!d.clienteNome&&!d.valorRec&&!d.obs&&!d.desconto&&!d.frete&&!d.aprServico&&!d.aprCases?.length&&!d.itens.some(i=>i.desc.trim()||i.valor);
+const virgem=d=>!d.numero&&!d.clienteNome&&!d.valorRec&&!d.obs&&!d.desconto&&!d.frete&&!d.aprServico&&!d.proRef&&!d.proValor&&!d.proEscopo&&!d.proEquipe?.length&&!d.aprCases?.length&&!d.itens.some(i=>i.desc.trim()||i.valor);
 async function salvarPref(p){if(!pronto){msg('Aguarde o carregamento.');return}
  try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;if(virgem(D)){D=novo(D.tipo);lsSet(DR,D)}msg('Configurações salvas.')}catch{msg('Não foi possível salvar.')}}
 function telaCfg(){const t=temaAtual(),p=S.pref;return`<div class="card"><h2>Aparência</h2><div class="row">${[['auto','Automático'],['claro','Claro'],['escuro','Escuro']].map(([k,v])=>`<button class="${t===k?'b':'o'}" data-a="tema" data-v="${k}">${v}</button>`).join('')}</div><p class="mu">Vale só neste aparelho.</p></div>
@@ -372,6 +377,7 @@ document.addEventListener('click',async e=>{
   else if(a==='rmItem'){D.itens.splice(b.closest('.item').dataset.n,1);if(!D.itens.length)D.itens.push(novoItem());lsSet(DR,D);render()}
   else if(a==='salvar'){if(await salvarDoc()){render();msg(D.numero+' salvo.'+avisoParcelas())}}
   else if(acaoRel(a,v)){}
+  else if(acaoPro(a,v)){}
   else if(a==='modal'){D.modal=v;lsSet(DR,D);render()}
   else if(a==='addCl'){D.clausulas.push({t:'',x:''});lsSet(DR,D);render()}
   else if(a==='rmCl'){D.clausulas.splice(+v,1);lsSet(DR,D);render()}

@@ -42,7 +42,7 @@ async function aplicaEditor(){
 
 /* ---------- modelos de exemplo (cliente fictício, sem assinatura, marcados como sem validade) ---------- */
 let modTipo='orc';
-const MOD_TIPOS=['orc','ctr','rec','rel'];
+const MOD_TIPOS=['orc','pro','ctr','rec','rel'];
 function fotoExemplo(fase){
  const c=document.createElement('canvas');c.width=800;c.height=600;const g=c.getContext('2d');
  const ret=(x,y,w,h,cor,r=10)=>{g.fillStyle=cor;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()};
@@ -62,6 +62,7 @@ function exemplo(tipo){
  const base={id:'exemplo'+tipo,tipo,numero:'EXEMPLO',data:hoje(),semAssin:true,clienteNome:'Condomínio Residencial Exemplo',clienteDoc:'00.000.000/0000-00',clienteEnd:'Rua Exemplo, 100, Manaus/AM',clienteFone:'(92) 90000-0000',clienteEmail:'sindico@exemplo.com',
   itens:[{cat:'servico',desc:'Manutenção preventiva de ar-condicionado split',un:'un',qtd:'4',valor:'180,00'},{cat:'insumo',desc:'Gás refrigerante R410A',un:'kg',qtd:'2',valor:'95,00'}],
   forma:'PIX',prazo:'5 dias úteis',local:'Rua Exemplo, 100',garantia:'90',sinal:'50'};
+ if(tipo==='pro')Object.assign(base,{modal:'mensal',meses:'12',proAc:'Maria Exemplo — Síndica',proRef:'Manutenção predial e de ar-condicionado',proEscopo:'Fornecimento de mão de obra para manutenção preventiva e corretiva do condomínio.',proValor:'3.200,00',proEquipe:[{f:'Técnico de manutenção',n:'1',e:'5x2',h:'08h às 17h',a:'Reparos civis, elétricos e hidráulicos e limpeza de filtros de ar-condicionado'}]});
  if(tipo==='rec')Object.assign(base,{valorRec:'455,00',refRec:'sinal do contrato EXEMPLO'});
  if(tipo==='rel'){Object.assign(base,{relTitulo:'Manutenção de ar-condicionado',relServicos:'Limpeza das serpentinas e filtros\nTroca do capacitor\nCarga de gás refrigerante',relMateriais:'Capacitor 35 uF\n2 kg de gás R410A',relProblema:'Aparelho ligava, mas não gelava, e estava com os filtros obstruídos.',relSituacao:'Equipamento testado e funcionando normalmente.',
    relMed:[{o:'Temperatura de saída do ar',a:'22 °C',d:'11 °C'}],
@@ -70,7 +71,7 @@ function exemplo(tipo){
  return normaliza(base);
 }
 function telaMod(){
- return`<div class="card"><h2>Modelos</h2><p class="mu">Exemplos de como cada documento sai. Cliente fictício, sem assinatura e sem validade.</p><div class="tipos" role="group" aria-label="Modelo">${MOD_TIPOS.map(k=>`<button class="${modTipo===k?'b':'o'}" data-a="modVer" data-v="${k}" aria-pressed="${modTipo===k}">${TIPOS[k][1]}</button>`).join('')}</div><button class="o limpa" data-a="modNovo">Fazer um ${TIPOS[modTipo][1].toLowerCase()} meu</button></div><div id="modPrev"></div>`;
+ return`<div class="card"><h2>Modelos</h2><p class="mu">Exemplos de como cada documento sai. Cliente fictício, sem assinatura e sem validade.</p><div class="tipos" role="group" aria-label="Modelo">${MOD_TIPOS.map(k=>`<button class="${modTipo===k?'b':'o'}" data-a="modVer" data-v="${k}" aria-pressed="${modTipo===k}">${TIPOS[k][1]}</button>`).join('')}</div><button class="o limpa" data-a="modNovo">Fazer ${modTipo==='pro'?'uma':'um'} ${TIPOS[modTipo][1].toLowerCase()} ${modTipo==='pro'?'minha':'meu'}</button></div><div id="modPrev"></div>`;
 }
 async function desenhaModelo(){
  const alvo=$('#modPrev'),tipo=modTipo;if(!alvo)return;
