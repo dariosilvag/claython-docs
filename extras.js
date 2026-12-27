@@ -93,12 +93,10 @@ function blocosRel(d,assin){
  if(d.relTestes.trim()||med.length){H('Testes e verificações');if(d.relTestes.trim())P(d.relTestes.trim());if(med.length)B.push(['kv',med.map(m=>[m.o.trim(),m.a.trim()&&m.d.trim()?`Antes: ${m.a.trim()}   |   Depois: ${m.d.trim()}`:m.a.trim()?'Antes: '+m.a.trim():m.d.trim()])])}
  if(linhas(d.relRecom).length){H('Recomendações');P(linhas(d.relRecom).map(l=>'• '+l).join('\n'))}
  if(num(d.garantia)){H('Garantia');P(`Garantia de ${num(d.garantia)} dias sobre os serviços executados, contados da entrega, sem prejuízo da garantia legal. Não cobre mau uso, acidentes ou intervenção de terceiros.`)}
- H('Entrega do serviço');if(d.relSituacao)P('Situação do equipamento ou serviço na entrega: '+d.relSituacao.toLowerCase()+'.');P(d.relEntrega.trim()||REL.relEntrega);P(`${E.cidade}, ${dtExt(d.data)}.`);
- let nf=0,titulo=`${++n}. Registro fotográfico`;
- for(const[k,rot]of Object.entries(FASES)){
-  const fs=d.fotos.filter(f=>f.fase===k&&FOTOS[f.id]).map(f=>[FOTOS[f.id],`Foto ${++nf} (${rot.toLowerCase()})${f.leg.trim()?': '+f.leg.trim():''}`,f.id]);
-  if(fs.length){B.push(['fotos',fs,`${titulo?titulo+' · ':''}${rot}`]);titulo=''}
- }
+ H('Entrega do serviço');if(d.relSituacao)P('Situação do equipamento ou serviço na entrega: '+d.relSituacao.trim().replace(/\.+$/,'').toLowerCase()+'.');P(d.relEntrega.trim()||REL.relEntrega);P(`${E.cidade}, ${dtExt(d.data)}.`);
+ /* uma grade só, duas por linha: a legenda de cada foto já diz o momento */
+ let nf=0;const fs=Object.entries(FASES).flatMap(([k,rot])=>d.fotos.filter(f=>f.fase===k&&FOTOS[f.id]).map(f=>[FOTOS[f.id],`Foto ${++nf} (${rot.toLowerCase()})${f.leg.trim()?': '+f.leg.trim():''}`,f.id]));
+ if(fs.length)B.push(['fotos',fs,`${++n}. Registro fotográfico`]);
  B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin],['sig',cliente||'CLIENTE','Recebi o serviço — data: ___/___/_____']);
  return B;
 }
@@ -161,27 +159,28 @@ async function wordDoc(B){
  const cel=(filhos,w,o={})=>new X.TableCell({children:[].concat(filhos),width:{size:w,type:X.WidthType.DXA},margins:{top:60,bottom:60,left:100,right:100},...o});
  const tabela=(larguras,linhasT,borda=fio)=>new X.Table({width:{size:larguras.reduce((a,b)=>a+b),type:X.WidthType.DXA},columnWidths:larguras,borders:{top:borda,bottom:borda,left:sem,right:sem,insideHorizontal:borda,insideVertical:sem},rows:linhasT});
  const fundo={shading:{fill:CREME,type:X.ShadingType.CLEAR,color:'auto'}},dir={alignment:X.AlignmentType.RIGHT},centro={alignment:X.AlignmentType.CENTER};
- const corpo=[],sigs=[];
+ const corpo=[],sigs=[];let colar=false; /* do fecho em diante, tudo vai junto com as assinaturas */
  const assinaturas=async()=>{if(!sigs.length)return;const col=sigs.length>1?2:1,lin=[];
   for(let i=0;i<sigs.length;i+=col){const cs=[];for(const[nome,papel,assin]of sigs.slice(i,i+col))
-    cs.push(cel([P(assin?await img(assin,220,80):t(''),{...centro,spacing:{before:assin?200:700}}),P(t(nome,{bold:true,size:20}),{...centro,border:{top:{style:X.BorderStyle.SINGLE,size:6,color:'1B2430',space:4}},indent:{left:250,right:250}}),P(t(String(papel).toUpperCase(),{bold:true,size:16,color:AZUL}),centro)],W/col));
+    cs.push(cel([P(assin?await img(assin,220,80):t(''),{...centro,keepNext:true,keepLines:true,spacing:{before:assin?200:700}}),P(t(nome,{bold:true,size:20}),{...centro,keepNext:true,border:{top:{style:X.BorderStyle.SINGLE,size:6,color:'1B2430',space:4}},indent:{left:250,right:250}}),P(t(String(papel).toUpperCase(),{bold:true,size:16,color:AZUL}),{...centro,keepNext:i+col<sigs.length})],W/col));
    while(cs.length<col)cs.push(cel(P(t('')),W/col));lin.push(new X.TableRow({cantSplit:true,children:cs}))}
-  corpo.push(P(t('')),tabela(Array(col).fill(W/col),lin,sem))
+  corpo.push(P(t(''),{keepNext:true}),tabela(Array(col).fill(W/col),lin,sem))
   sigs.length=0};
  for(const[k,a,b,c]of B){
   if(k==='sig'){sigs.push([a,b,c]);continue}
-  if(k==='quebra'){await assinaturas();corpo.push(P(new X.PageBreak()));continue}
+  if(k==='junto'){colar=true;continue}
+  if(k==='quebra'){colar=false;await assinaturas();corpo.push(P(new X.PageBreak()));continue}
   if(k==='dir'){corpo.push(P(t(a,{italics:true}),{...dir,spacing:{after:200}}));continue}
   if(k==='title')corpo.push(P(t(a,{bold:true,size:34,color:NAVY}),centro));
   else if(k==='sub')corpo.push(P(t(a,{italics:true,size:21,color:'646C78'}),{...centro,spacing:{after:200}}));
   else if(k==='h')corpo.push(P(t(a.toUpperCase(),{bold:true,size:21,color:AZUL}),{keepNext:true,spacing:{before:200,after:100}}));
-  else if(k==='p')for(const l of a.split('\n'))corpo.push(P(t(l),{alignment:X.AlignmentType.JUSTIFIED,spacing:{after:80}}));
+  else if(k==='p')for(const l of a.split('\n'))corpo.push(P(t(l),{keepNext:colar,alignment:X.AlignmentType.JUSTIFIED,spacing:{after:80}}));
   else if(k==='kv')corpo.push(tabela([2300,W-2300],a.map(([r,v])=>new X.TableRow({children:[cel(P(t(r.toUpperCase(),{bold:true,size:16,color:AZUL})),2300,fundo),cel(P(t(v)),W-2300)]}))));
   else if(k==='dest')corpo.push(P(t(a,{bold:true,size:40,color:NAVY}),dir));
   else if(k==='t'){const w=[600,4840,1000,1600,1600],lin=(r,cab)=>new X.TableRow({tableHeader:cab,cantSplit:true,children:r.map((v,i)=>cel(P(t(v,cab?{bold:true,size:17,color:AZUL}:{}),i>2?dir:{}),w[i],cab?fundo:{}))});
    corpo.push(tabela(w,[lin(['Nº','DESCRIÇÃO','QTD','UNIT.','TOTAL'],true),...a.map(r=>lin(r))]))}
   else if(k==='tot')for(const[r,v]of a){const T=r.startsWith('TOTAL');corpo.push(P(t(`${r}:  ${v}`,{bold:T,size:T?26:21,color:T?NAVY:'646C78'}),dir))}
-  else if(k==='fotos'){const cels=[];for(const[src,leg]of a)cels.push(cel([P(await img(src,290,230),centro),P(t(leg,{size:18,italics:true}),centro)],W/2));
+  else if(k==='fotos'){const cels=[];for(const[i,[src,leg]]of a.entries()){const fim={...centro,keepNext:i>=a.length-(a.length%2||2)};cels.push(cel([P(await img(src,290,230),{...centro,keepNext:true}),P(t(leg,{size:18,italics:true}),fim)],W/2))}
    const lin=[];for(let i=0;i<cels.length;i+=2)lin.push(new X.TableRow({cantSplit:true,children:[cels[i],cels[i+1]||cel(P(t('')),W/2)]}));
    corpo.push(P(t(b.toUpperCase(),{bold:true,size:21,color:AZUL}),{keepNext:true,spacing:{before:200,after:100}}),tabela([W/2,W/2],lin,sem))}
  }

@@ -105,7 +105,7 @@ function blocosBase(d){
  const emBranco=`\nNome: ${L+L}\nCPF/CNPJ: ${L}\nEndereço: ${L+L}\nTelefone: ${L}   E-mail: ${L}`;
  const cli=d.semCliente?emBranco:`${d.clienteNome}, CPF/CNPJ ${d.clienteDoc||'____________________'}, endereço: ${d.clienteEnd||'________________________________________'}${d.clienteFone?', telefone '+d.clienteFone:''}${d.clienteEmail?', e-mail '+d.clienteEmail:''}`;
  const emp=`${E.razao}, inscrita no CNPJ ${E.cnpj}${E.endereco?', com sede em '+E.endereco:''}, ${E.cidade}, representada por ${E.resp}, e-mail ${E.email}, WhatsApp ${E.fone}`;
- const banco=`PIX (CNPJ): ${E.pix} | ${E.banco}, agência ${E.agencia}, conta ${E.conta}, titular ${String(E.razao).replace(/^[\d\s.\/-]+/,'')||E.resp}`;
+ const banco=[`PIX (CNPJ): ${E.pix}`,[E.banco,E.agencia&&'agência '+E.agencia,E.conta&&'conta '+E.conta,'titular '+(String(E.razao).replace(/^[\d\s.\/-]+/,'')||E.resp)].filter(Boolean).join(', ')].join(' | ');
  const ficha=d.semCliente?[['Nome',''],['CPF/CNPJ',''],['Endereço',''],['Telefone',''],['E-mail','']]:[['Nome',nomeCli],['CPF/CNPJ',d.clienteDoc],['Endereço',d.clienteEnd],['Telefone',d.clienteFone],['E-mail',d.clienteEmail]].filter(x=>x[1]);
  const tot=total(d),sinal=r2(tot*num(d.sinal)/100),its=usados(d);
  const tabela=()=>{B.push(['t',its.map((i,n)=>[String(n+1),i.desc+(i.cat==='insumo'?' (insumo)':' (serviço)'),`${String(i.qtd).replace('.',',')} ${i.un}`,brl(num(i.valor)),brl(r2(num(i.qtd)*num(i.valor)))])]);
@@ -115,14 +115,14 @@ function blocosBase(d){
  if(d.tipo==='rec'){
   const v=num(d.valorRec);B.push(['title','RECIBO'],['sub','Nº '+(d.numero||'(gerado ao salvar)')]);B.push(['dest',brl(v)]);
   P(`Recebi de ${d.clienteNome}, CPF/CNPJ ${d.clienteDoc||'____________________'}, a quantia de ${brl(v)} (${extenso(v)}), referente ${men?`à mensalidade ${Math.max(1,Math.round(num(d.parcela))||1)} de ${nm}, `:'a '}${d.refRec.trim().replace(/\.+$/,'')}, por meio de ${d.forma}.`);
-  P('Para maior clareza, firmo o presente recibo, dando quitação do valor acima.');
+  B.push(['junto']);P('Para maior clareza, firmo o presente recibo, dando quitação do valor acima.');
   P(`${E.cidade}, ${dtExt(d.data)}.`);B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin]);return B}
  if(d.tipo==='orc'){
   B.push(['title','ORÇAMENTO'],['sub',`Nº ${d.numero||'(gerado ao salvar)'}  ·  ${dt(d.data)}  ·  válido por ${d.validade||15} dias`]);
   H('Cliente');B.push(['kv',ficha]);H('Itens');tabela();H('Condições');
   P(`Pagamento: ${pag}. Forma: ${d.forma}.`);if(d.prazo)P(`Prazo de entrega/execução: ${d.prazo}.`);if(d.local)P(`Local: ${d.local}.`);
   P(`Garantia: ${d.garantia||90} dias. Itens ou serviços não listados serão orçados à parte.`);if(d.obs)P('Observações: '+d.obs);
-  H('Dados para pagamento');P(banco);B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin],['sig',nomeCli||'CLIENTE','De acordo — data: ___/___/_____']);return B}
+  B.push(['junto']);H('Dados para pagamento');P(banco);B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin],['sig',nomeCli||'CLIENTE','De acordo — data: ___/___/_____']);return B}
  const sv=its.some(i=>i.cat==='servico'),ins=its.some(i=>i.cat==='insumo');let n=0;const C=t=>H(`CLÁUSULA ${++n}ª — ${t}`);
  B.push(['title',`CONTRATO DE ${sv&&ins?'PRESTAÇÃO DE SERVIÇOS E FORNECIMENTO DE INSUMOS':sv?'PRESTAÇÃO DE SERVIÇOS':'FORNECIMENTO DE INSUMOS'}`]);B.push(['sub','Nº '+(d.numero||'(gerado ao salvar)')]);
  B.push(['kv',[['Contratada',emp+'.'],['Contratante',d.semCliente?cli.trim():cli+'.']]]);P('As partes acima identificadas celebram o presente contrato, regido pelo Código Civil (Lei nº 10.406/2002) e, quando houver relação de consumo, pelo Código de Defesa do Consumidor (Lei nº 8.078/1990), nas cláusulas a seguir.');
@@ -140,7 +140,7 @@ function blocosBase(d){
  C('PROTEÇÃO DE DADOS');P('Os dados pessoais deste contrato serão usados apenas para sua execução, cobrança e cumprimento de obrigações legais, conforme a Lei nº 13.709/2018 (LGPD).');
  if(sv){C('AUSÊNCIA DE VÍNCULO');P('Este contrato não gera vínculo empregatício entre as partes nem entre o CONTRATANTE e a equipe da CONTRATADA.')}
  for(const c of d.clausulas)if(c.x.trim()){C((c.t.trim()||'Disposição adicional').toUpperCase());P(c.x.trim())}
- C('FORO');P(`Fica eleito o foro da comarca de ${E.cidade} para resolver questões deste contrato, ressalvado o direito do consumidor de demandar no foro do seu domicílio.`);
+ B.push(['junto']);C('FORO');P(`Fica eleito o foro da comarca de ${E.cidade} para resolver questões deste contrato, ressalvado o direito do consumidor de demandar no foro do seu domicílio.`);
  if(d.obs){C('DISPOSIÇÕES ESPECIAIS');P(d.obs)}
  P('E, por estarem de acordo, as partes assinam em duas vias de igual teor, com duas testemunhas.');P(`${E.cidade}, ${dtExt(d.data)}.`);
  B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CONTRATADA — CNPJ '+E.cnpj,assin],['sig',nomeCli||'CONTRATANTE','CONTRATANTE — CPF/CNPJ '+(d.clienteDoc||'______________')],['sig','Testemunha 1','Nome e CPF:'],['sig','Testemunha 2','Nome e CPF:']);return B
@@ -176,7 +176,11 @@ function pdf(B){
     quebra(String(papel).toUpperCase(),lw,7.8,'bold').forEach(l=>{fonte(7.8,'bold',AZUL);p.text(l,c,yy,{align:'center'});yy+=3.4})});
    y=base+12}
   sigs=[]};
- B.forEach(([k,a,b,img])=>{
+ /* altura do fecho (texto final e assinaturas), para não deixar as assinaturas sozinhas numa folha */
+ const alturaSigs=l=>{const s=l.filter(x=>x[0]==='sig');return s.length?Math.ceil(s.length/2)*(s.some(x=>x[3])?30:25)+4:0};
+ const resto=i=>{const j=B.findIndex((x,n)=>n>i&&x[0]==='quebra');return B.slice(i+1,j<0?B.length:j)};
+ B.forEach(([k,a,b,img],n)=>{
+  if(k==='junto'){const l=resto(n),h=alturaSigs(l)+l.reduce((s,[t,x])=>s+(t==='p'?quebra(x,W,11.5,'normal').length*4.95+2:t==='h'?8:0),0);cabe(h);return}
   if(k==='sig'){sigs.push([a,b,img]);return}
   if(k==='quebra'){assinaturas();nova();return}
   if(k==='dir'){cabe(8);fonte(11,'italic');p.text(limpa(a),R,y,{align:'right'});y+=8;return}
@@ -188,11 +192,11 @@ function pdf(B){
   else if(k==='kv'){a.forEach(([rot,val],i)=>{const ls=quebra(val,W-37,10.5,'normal'),lr=quebra(String(rot).toUpperCase(),29,8,'bold'),h=Math.max(ls.length*4.6,lr.length*3.6)+3;cabe(h);
     p.setFillColor(...CREME);p.rect(L,y-4,33,h,'F');fonte(8,'bold',AZUL);lr.forEach((l,n)=>p.text(l,L+2.5,y+n*3.6));
     fonte(10.5);ls.forEach((l,n)=>p.text(l,L+36,y+n*4.6));if(!i)risco(L,R,y-4,LINHA,.2);risco(L,R,y-4+h,LINHA,.2);y+=h});y+=3}
-  else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=11}
+  else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=8}
   else if(k==='t'){cabe(18);cabTab();a.forEach(r=>{const d=quebra(r[1],88,10.5,'normal'),q=quebra(r[2],22,10.5,'normal'),h=Math.max(d.length,q.length)*4.5+2.2;if(y+h>FIM){nova();cabTab()}
     fonte(10.5);p.text(r[0],cols[0],y);d.forEach((l,n)=>p.text(l,cols[1],y+n*4.5));q.forEach((l,n)=>p.text(l,cols[2],y+n*4.5));p.text(limpa(r[3]),cols[3],y,{align:'right'});p.text(limpa(r[4]),cols[4],y,{align:'right'});y+=h;risco(L,R,y-4.2,LINHA,.2)})}
   else if(k==='fotos'){const w=83,hMax=68;cabe(hMax+22);y+=2.5;fonte(10,'bold',AZUL);p.text(limpa(b).toUpperCase(),L,y);y+=5.5;
-    for(let i=0;i<a.length;i+=2){const par=a.slice(i,i+2),legs=par.map(f=>quebra(f[1],w,9,'italic')),alt=hMax+Math.max(...legs.map(l=>l.length))*3.8+6;if(y+alt>FIM)nova();
+    for(let i=0;i<a.length;i+=2){const par=a.slice(i,i+2),legs=par.map(f=>quebra(f[1],w,9,'italic')),alt=hMax+Math.max(...legs.map(l=>l.length))*3.8+6;if(y+alt+(i+2>=a.length?alturaSigs(resto(n)):0)>FIM)nova();
      par.forEach(([src,,id],j)=>{const m=p.getImageProperties(src),k=Math.min(w/m.width,hMax/m.height),iw=m.width*k,ih=m.height*k,x=L+j*(w+4);p.addImage(src,'JPEG',x+(w-iw)/2,y+(hMax-ih)/2,iw,ih,'f'+id,'FAST');fonte(9,'italic',MUDO);legs[j].forEach((l,q)=>p.text(l,x+w/2,y+hMax+4+q*3.8,{align:'center'}))});y+=alt}}
   else if(k==='tot'){cabe(a.length*5.2+3);a.forEach(x=>{const T=x[0].startsWith('TOTAL');if(T){risco(R-70,R,y-3.6,NAVY,.4);y+=1}fonte(T?13:10.5,T?'bold':'normal',T?NAVY:MUDO);p.text(limpa(x[0]),R-36,y,{align:'right'});p.text(limpa(x[1]),R-2,y,{align:'right'});y+=5.2});y+=2}
  });
