@@ -1,6 +1,6 @@
 const L = require('./_loja');
 const P = require('./_parcelas');
-const COLECOES = ['clientes', 'itens', 'documentos', 'cases', 'lanc', 'config'];
+const COLECOES = ['clientes', 'itens', 'documentos', 'cases', 'lanc', 'servicos', 'config'];
 const LIMITE = 4_000_000; /* cada coleção precisa caber na resposta de uma função */
 
 module.exports = async (req, res) => {

@@ -4,15 +4,15 @@ const REL={
  relTestes:'Após a conclusão dos serviços, foram verificados os componentes e o funcionamento do equipamento.',
  relEntrega:'Por meio deste relatório, registramos a conclusão dos serviços descritos, entregues ao cliente.'
 };
-const extrasPadrao=()=>({modal:'avulso',status:'',relTipo:'Manutenção corretiva',relProblema:'',relSituacao:'Funcionando normalmente',relMed:[],ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',...REL});
-const EXTRA_TXT=['relTipo','relProblema','relSituacao','ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relTestes','relEntrega','local','garantia','valorRec','forma'];
+const extrasPadrao=()=>({modal:'avulso',status:'',relTipo:'Manutenção corretiva',relProblema:'',relSituacao:'Funcionando normalmente',relMed:[],ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',relDiario:'',...REL});
+const EXTRA_TXT=['relTipo','relProblema','relSituacao','ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relDiario','origem','relTestes','relEntrega','local','garantia','valorRec','forma'];
 function normalizaExtras(d){
  for(const k of EXTRA_TXT)d[k]=String(d[k]??'');
  if(d.modal!=='mensal')d.modal='avulso';
  d.ed=Object.fromEntries(Object.entries(d.ed||{}).filter(([,v])=>typeof v==='string'));
  if(!['enviado','aprovado','recusado'].includes(d.status))d.status='';
  d.clausulas=Array.isArray(d.clausulas)?d.clausulas.map(c=>({t:String(c?.t??''),x:String(c?.x??'')})):[];
- d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:String(f.leg??'')})).slice(0,12):[];
+ d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:String(f.leg??'')})).slice(0,24):[];
  d.relMed=Array.isArray(d.relMed)?d.relMed.map(m=>({o:String(m?.o??''),a:String(m?.a??''),d:String(m?.d??'')})):[];
  /* medições digitadas no formato antigo "Item: valor" */
  if(d.relMedicoes){d.relMed.push(...linhas(d.relMedicoes).map(parte).map(([o,v])=>({o,a:'',d:v})));d.relMedicoes=''}
@@ -55,7 +55,7 @@ async function carregaFotosRel(d){
 /* backup: as fotos dos relatórios ficam fora dos documentos, então vão junto no arquivo */
 async function fotosBackup(){
  const r={};let falta=false;
- for(const d of Object.values(S.documentos)){if(d.tipo!=='rel'||!d.fotos?.length)continue;
+ for(const d of [...Object.values(S.documentos).filter(d=>d.tipo==='rel'),...Object.values(S.servicos)]){if(!d.fotos?.length)continue;
   if(!await carregaFotosRel(d))falta=true;
   for(const f of d.fotos)if(FOTOS[f.id])r[f.id]=FOTOS[f.id]}
  if(falta)msg('Atenção: algumas fotos não puderam entrar no backup.');
@@ -72,7 +72,7 @@ async function restauraLanc(lanc){
 async function addFotosRel(arqs,fase){
  const d=D;
  for(const a of arqs){
-  if(d.fotos.length>=12){msg('O relatório leva até 12 fotos.');break}
+  if(d.fotos.length>=24){msg('O relatório leva até 24 fotos.');break}
   try{const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;d.fotos.push({id,fase,leg:''})}
   catch{msg('Não consegui adicionar uma das fotos.')}
  }
@@ -89,6 +89,7 @@ function blocosRel(d,assin){
  if(d.relProblema.trim()){H('Situação encontrada');P(d.relProblema.trim())}
  H('Serviços executados');P(linhas(d.relServicos).map((l,i)=>`${i+1}. ${l.replace(/^\d+[.)]\s*/,'')}`).join('\n'));
  if(linhas(d.relMateriais).length){H('Materiais e peças substituídos');P(linhas(d.relMateriais).map(l=>'• '+l).join('\n'))}
+ if(linhas(d.relDiario).length){H('Diário do serviço');P(linhas(d.relDiario).join('\n'))}
  const med=d.relMed.filter(m=>m.o.trim()&&(m.a.trim()||m.d.trim()));
  if(d.relTestes.trim()||med.length){H('Testes e verificações');if(d.relTestes.trim())P(d.relTestes.trim());if(med.length)B.push(['kv',med.map(m=>[m.o.trim(),m.a.trim()&&m.d.trim()?`Antes: ${m.a.trim()}   |   Depois: ${m.d.trim()}`:m.a.trim()?'Antes: '+m.a.trim():m.d.trim()])])}
  if(linhas(d.relRecom).length){H('Recomendações');P(linhas(d.relRecom).map(l=>'• '+l).join('\n'))}
@@ -115,7 +116,7 @@ function telaRel(){
  const base=Object.entries(S.documentos).filter(([,x])=>(x.tipo==='orc'||x.tipo==='ctr')&&x.numero).sort((a,b)=>b[1].numero.localeCompare(a[1].numero));
  const fotosDaFase=k=>D.fotos.map((f,i)=>[f,i]).filter(([f])=>f.fase===k);
  return`<div class="card"><h2>1. O serviço</h2>${base.length?`<label>Puxar de um orçamento ou contrato salvo<select id="relBase"><option value="">Escolher…</option>${base.map(([id,x])=>`<option value="${esc(id)}">${esc(x.numero+' · '+(x.clienteNome||'sem cliente'))}</option>`).join('')}</select></label>`:''}${campo('relTitulo','Qual foi o serviço','placeholder="ex.: Manutenção da câmara frigorífica"')}${escolha('relTipo','Tipo de serviço',TIPOS_SERV)}${campo('local','Local','placeholder="ex.: Cozinha do hospital"')}<div class="g2">${campo('relRef','Referência')}${campo('relResp','Responsável técnico')}</div>${areaD('relProblema','O que foi encontrado ou relatado pelo cliente',3,'ex.: A câmara não estava atingindo a temperatura')}</div>
- <div class="card"><h2>2. O que foi feito</h2><p class="mu">Toque para adicionar ou escreva abaixo.</p><div class="chips">${RAPIDOS.map(r=>`<button class="o" data-a="chip" data-v="${r}">+ ${r}</button>`).join('')}</div>${listaRel('relServicos','Serviço executado','+ Outro serviço')}<h3>Peças e materiais trocados</h3>${listaRel('relMateriais','ex.: Resistência de degelo, 2 un','+ Outra peça')}</div>
+ <div class="card"><h2>2. O que foi feito</h2><p class="mu">Toque para adicionar ou escreva abaixo.</p><div class="chips">${RAPIDOS.map(r=>`<button class="o" data-a="chip" data-v="${r}">+ ${r}</button>`).join('')}</div>${listaRel('relServicos','Serviço executado','+ Outro serviço')}<h3>Peças e materiais trocados</h3>${listaRel('relMateriais','ex.: Resistência de degelo, 2 un','+ Outra peça')}${areaD('relDiario','Diário do serviço (uma anotação por linha)',3)}</div>
  <div class="card"><h2>3. Fotos</h2><p class="mu">Coloque cada foto no grupo certo e diga o que ela mostra.</p>${Object.entries(FASES).map(([k,rot])=>`<div class="fase"><h3>${rot}</h3><div class="fotos">${fotosDaFase(k).map(([f,i])=>`<figure>${FOTOS[f.id]?`<img src="${FOTOS[f.id]}" alt="${rot}: foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}<input data-leg="${i}" value="${esc(f.leg)}" placeholder="O que a foto mostra" aria-label="Descrição da foto ${i+1}"><select data-fase="${i}" aria-label="Momento da foto ${i+1}">${Object.entries(FASES).map(([v,r])=>`<option value="${v}"${f.fase===v?' selected':''}>${r}</option>`).join('')}</select><button class="o del" data-a="rmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div><label class="o envia">+ Foto de ${rot.toLowerCase()}<input type="file" data-up="${k}" accept="image/*" multiple></label></div>`).join('')}</div>
  <div class="card"><h2>4. Testes e medições</h2>${areaD('relTestes','O que foi testado',3)}<h3>Medições</h3>${D.relMed.map((m,i)=>`<div class="item"><label>O que foi medido<input data-med="${i}" data-f="o" value="${esc(m.o)}" placeholder="ex.: Corrente do compressor"></label><div class="g2"><label>Antes<input data-med="${i}" data-f="a" value="${esc(m.a)}"></label><label>Depois<input data-med="${i}" data-f="d" value="${esc(m.d)}" placeholder="ex.: 8,8 A"></label></div><button class="o del" data-a="rmMed" data-v="${i}">Remover medição</button></div>`).join('')}<button class="o" data-a="addMed">+ Medição</button></div>
  <div class="card"><h2>5. Entrega</h2>${escolha('relSituacao','Como ficou na entrega',SITUACOES)}<h3>Recomendações ao cliente</h3>${listaRel('relRecom','ex.: Limpeza preventiva a cada 3 meses','+ Outra recomendação')}${campo('garantia','Garantia (dias)','inputmode="numeric"')}${areaD('relEntrega','Texto de entrega',3)}</div>`;

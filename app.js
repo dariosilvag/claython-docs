@@ -1,7 +1,7 @@
 'use strict';
 const EMP={razao:'69 922 727 CLAYTHON ROBERT BARROSO',fantasia:'Claython Robert',resp:'Claython Robert Barroso',cnpj:'69.922.727/0001-22',endereco:'',cidade:'Manaus/AM',email:'claythonrobert@gmail.com',fone:'(92) 99439-4385',banco:'',agencia:'',conta:'',pix:'69.922.727/0001-22'};
 const TIPOS={orc:['ORC','Orçamento'],pro:['PRO','Proposta'],ctr:['CTR','Contrato'],rec:['REC','Recibo'],rel:['REL','Relatório de entrega'],apr:['APR','Apresentação']};
-const S={empresa:{...EMP},clientes:{},itens:{},documentos:{},cases:{},lanc:{},assinatura:'',pref:{}};
+const S={empresa:{...EMP},clientes:{},itens:{},documentos:{},cases:{},lanc:{},servicos:{},assinatura:'',pref:{}};
 const assinOk=a=>typeof a==='string'&&a.startsWith('data:image/png;base64,')&&a.length<200000;
 let db=null,dl=null,pronto=false,tab='doc',D;
 const $=(q,e=document)=>e.querySelector(q);
@@ -48,13 +48,14 @@ async function iniciar(){
  try{if(window.claude?.use){dl=await window.claude.use('downloads');db=await window.claude.use('db')}}catch{}
  if(noSite){await autenticar();db=Nuvem.db}
  try{
-  if(db){for(const c of['clientes','itens','documentos','cases','lanc']){const q=await db.collection(c).get();q.docs.forEach(x=>S[c][x.id]={...x.data()})}
+  if(db){for(const c of['clientes','itens','documentos','cases','lanc','servicos']){const q=await db.collection(c).get();q.docs.forEach(x=>S[c][x.id]={...x.data()})}
    const e=await db.doc('config/empresa').get();if(e.exists)S.empresa={...EMP,...e.data()};
    const a=await db.doc('config/assinatura').get();if(a.exists&&assinOk(a.data().img))S.assinatura=a.data().img;
    const pf=await db.doc('config/preferencias').get();if(pf.exists)S.pref={...pf.data()}}
   else{const s=lsGet(LS);if(s)Object.assign(S,s)}
   if(noSite)await trazerDoAparelho();
   for(const[id,o]of Object.entries(S.documentos))S.documentos[id]=normaliza(o);
+  S.servicos=Object.fromEntries(Object.entries(S.servicos||{}).map(([id,o])=>[id,limpaServ(o)]));
   pronto=true;if(virgem(D))D=novo(D.tipo);$('#modo').textContent=db?'Dados salvos na nuvem':'Dados salvos neste navegador';
   const f=document.activeElement?.dataset?.k;render();if(f)$(`[data-k="${f}"]`)?.focus();
  }catch{$('#modo').textContent='Falha ao carregar os dados. Recarregue a página.'}
@@ -66,7 +67,7 @@ async function iniciar(){
 /* o que já estava salvo no aparelho sobe para a nuvem na primeira entrada */
 async function trazerDoAparelho(){
  const velho=lsGet(LS);if(!velho||lsGet('cr-migrado'))return;
- for(const c of['clientes','itens','documentos','cases','lanc'])for(const[id,o]of Object.entries(velho[c]||{}))if(!S[c][id]){await db.doc(c+'/'+id).set(o);S[c][id]=o}
+ for(const c of['clientes','itens','documentos','cases','lanc','servicos'])for(const[id,o]of Object.entries(velho[c]||{}))if(!S[c][id]){await db.doc(c+'/'+id).set(o);S[c][id]=o}
  const tem=async p=>(await db.doc(p).get()).exists;
  if(velho.empresa&&!await tem('config/empresa')){await db.doc('config/empresa').set(velho.empresa);S.empresa={...EMP,...velho.empresa}}
  if(Object.keys(velho.pref||{}).length&&!await tem('config/preferencias')){await db.doc('config/preferencias').set(velho.pref);S.pref={...velho.pref}}
@@ -264,7 +265,7 @@ async function salvarDoc(){
 }
 /* cria outro documento a partir do atual, sem sobrescrever o original */
 function derivar(tipo){
- const o=structuredClone(D);o.id=uid();o.tipo=tipo;o.ed={};o.numero='';o.data=hoje();
+ const o=structuredClone(D);o.origem=D.origem||D.id;o.id=uid();o.tipo=tipo;o.ed={};o.numero='';o.data=hoje();
  if(tipo==='rec'){const t=total(o),s=r2(t*num(o.sinal)/100);o.valorRec=String(s>0?s:t).replace('.',',');o.refRec=`${s>0&&s<t?'sinal':'pagamento'} do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`;
   if(o.modal==='mensal'){o.valorRec=String(t).replace('.',',');o.parcela='1';o.refRec=`serviço mensal do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`}}
  if(D.tipo==='pro'&&tipo==='ctr')o.itens=[{...novoItem(),desc:o.proRef.trim(),un:o.modal==='mensal'?'mês':'un',valor:o.proValor}],o.sinal='0',o.desconto='',o.frete='';
@@ -300,7 +301,7 @@ function telaEmp(){return`<div class="card"><h2>Assinatura padrão</h2>${window.
 const PADROES={validade:['Validade do orçamento (dias)','15'],sinal:['Sinal (%)','50'],garantia:['Garantia (dias)','90'],forma:['Forma de pagamento','PIX ou transferência bancária'],prazo:['Prazo de entrega/execução',''],local:['Local de entrega/execução','']};
 const temaAtual=()=>lsGet('cr-tema')||'auto';
 function aplicaTema(){const t=temaAtual();if(t==='auto')delete document.documentElement.dataset.tema;else document.documentElement.dataset.tema=t}
-const virgem=d=>!d.numero&&!d.clienteNome&&!d.valorRec&&!d.obs&&!d.desconto&&!d.frete&&!d.aprServico&&!d.proRef&&!d.proValor&&!d.proEscopo&&!d.proEquipe?.length&&!d.aprCases?.length&&!['relTitulo','relRef','relProblema','relServicos','relMateriais','relMedicoes','relRecom','clienteDoc','clienteEnd','clienteFone','clienteEmail'].some(k=>d[k])&&!d.relMed?.length&&!d.fotos?.length&&!d.clausulas?.length&&!d.itens.some(i=>i.desc.trim()||i.valor);
+const virgem=d=>!d.numero&&!d.clienteNome&&!d.valorRec&&!d.obs&&!d.desconto&&!d.frete&&!d.aprServico&&!d.proRef&&!d.proValor&&!d.proEscopo&&!d.proEquipe?.length&&!d.aprCases?.length&&!['relTitulo','relRef','relProblema','relServicos','relMateriais','relMedicoes','relRecom','clienteDoc','clienteEnd','clienteFone','clienteEmail'].some(k=>d[k])&&!d.relDiario&&!d.relMed?.length&&!d.fotos?.length&&!d.clausulas?.length&&!d.itens.some(i=>i.desc.trim()||i.valor);
 async function salvarPref(p){if(!pronto){msg('Aguarde o carregamento.');return}
  try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;if(virgem(D)){D=novo(D.tipo);lsSet(DR,D)}msg('Configurações salvas.')}catch{msg('Não foi possível salvar.')}}
 function telaCfg(){const t=temaAtual(),p=S.pref;return`<div class="card"><h2>Aparência</h2><div class="row">${[['auto','Automático'],['claro','Claro'],['escuro','Escuro']].map(([k,v])=>`<button class="${t===k?'b':'o'}" data-a="tema" data-v="${k}">${v}</button>`).join('')}</div><p class="mu">Vale só neste aparelho.</p></div>
@@ -308,9 +309,9 @@ function telaCfg(){const t=temaAtual(),p=S.pref;return`<div class="card"><h2>Apa
 <div class="card"><h2>Empresa e assinatura</h2><p class="mu">Dados, conta, PIX e assinatura que saem nos documentos.</p><button class="o" data-a="aba" data-v="emp">Abrir dados da empresa</button></div>
 <div class="card"><h2>Ajuda${noSite?' e acesso':''}</h2><div class="row"><button class="o" data-a="tutorial">Ver o tutorial</button>${noSite?'<button class="o" data-a="sair">Sair</button>':''}</div></div>
 <div class="card"><h2>Cópia de segurança</h2><div class="row"><button class="o" data-a="exportar">Baixar backup</button></div><label style="margin-top:10px">Restaurar backup (.json)<input type="file" id="imp" accept=".json,application/json"></label></div>`}
-const ABAS={mod:['Modelos',telaMod],doc:['Documento',telaDoc],fin:['Financeiro',telaFin],hist:['Histórico',telaHist],cli:['Clientes',telaCli],itens:['Catálogo',telaItens],posts:['Posts',telaPosts],emp:['Empresa',telaEmp]};
+const ABAS={mod:['Modelos',telaMod],doc:['Documento',telaDoc],chk:['Checklist',telaChk],fin:['Financeiro',telaFin],hist:['Histórico',telaHist],cli:['Clientes',telaCli],itens:['Catálogo',telaItens],posts:['Posts',telaPosts],emp:['Empresa',telaEmp]};
 /* menu enxuto: cada grupo reúne telas que já existiam */
-const MENU={doc:['Documento',['doc','hist','mod']],fin:['Financeiro',['fin']],posts:['Posts',['posts']],cad:['Cadastros',['cli','itens','emp']]};
+const MENU={doc:['Documento',['doc','hist','mod']],chk:['Checklist',['chk']],fin:['Financeiro',['fin']],posts:['Posts',['posts']],cad:['Cadastros',['cli','itens','emp']]};
 const SUB={mod:'Modelos',doc:'Novo documento',hist:'Salvos',cli:'Clientes',itens:'Catálogo',emp:'Empresa'};
 function ligaPad(){const c=$('#pad');if(!c)return;const g=c.getContext('2d');g.lineWidth=5;g.lineCap=g.lineJoin='round';g.strokeStyle='#06283D';let on=false;
  const pos=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]};
@@ -355,13 +356,13 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='fotoAssin'&&e.target.files[0]){const u=URL.createObjectURL(e.target.files[0]);try{const i=await carrega(u),k=Math.min(1,1200/Math.max(i.width,i.height));await salvarAssin(recorta(i,Math.round(i.width*k),Math.round(i.height*k))||'x')}catch{msg('Não consegui abrir essa imagem.')}finally{URL.revokeObjectURL(u);delete imagens[u]}return}
  if(e.target.id!=='imp'||!e.target.files[0])return;
  try{const j=JSON.parse(await e.target.files[0].text());if(!j.documentos||!j.clientes)throw 0;
-  for(const c of['clientes','itens','documentos','cases','lanc'])for(const[id,o]of Object.entries(c==='lanc'&&db?.parcelas?{}:j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
+  for(const c of['clientes','itens','documentos','cases','lanc','servicos'])for(const[id,o]of Object.entries(c==='lanc'&&db?.parcelas?{}:j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='servicos'?limpaServ(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
   if(db?.parcelas)await restauraLanc(j.lanc);await restauraFotos(j.fotos);
   if(j.empresa)await salvarEmpresa({...EMP,...j.empresa});if(assinOk(j.assinatura))await salvarAssin(j.assinatura);msg('Backup restaurado.');render()}catch{msg('Arquivo de backup inválido ou restauração incompleta.')}
 });
 let ocupado=false;
 document.addEventListener('click',async e=>{
- const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;if(a==='aba'){tab=v;render();return}if(ocupado)return;ocupado=true;
+ const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;if(a==='aba'){tab=v;if(v==='chk')chkAberto='';render();return}if(ocupado)return;ocupado=true;
  try{
   if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){D.id=uid();D.numero=''}D.tipo=v;D.ed={};D.ctrId='';D.mens=null;lsSet(DR,D);render()}}
   else if(a==='tema'){lsSet('cr-tema',v);aplicaTema();render()}
@@ -383,6 +384,7 @@ document.addEventListener('click',async e=>{
   else if(a==='salvar'){if(await salvarDoc()){render();msg(D.numero+' salvo.'+avisoParcelas())}}
   else if(acaoRel(a,v)){}
   else if(acaoPro(a,v)){}
+  else if(await acaoChk(a,v)){}
   else if(a==='modal'){D.modal=v;lsSet(DR,D);render()}
   else if(a==='addCl'){D.clausulas.push({t:'',x:''});lsSet(DR,D);render()}
   else if(a==='rmCl'){D.clausulas.splice(+v,1);lsSet(DR,D);render()}
