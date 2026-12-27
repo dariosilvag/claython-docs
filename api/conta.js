@@ -27,7 +27,11 @@ module.exports = async (req, res) => {
   try {
     if (!L.mesmaOrigem(req)) return fim(403, { erro: 'Origem não permitida.' });
     const { dado: conta } = await L.ler('conta.json');
-    if (req.method === 'GET') return fim(200, { temConta: !!conta?.hash, dentro: L.sessaoValida(req, conta) });
+    if (req.method === 'GET') {
+      const dentro = L.sessaoValida(req, conta);
+      /* só quem entrou recebe o código que abre a assinatura e os dados do banco */
+      return fim(200, { temConta: !!conta?.hash, dentro, ...(dentro && process.env.CR_CODIGO ? { kit: process.env.CR_CODIGO } : {}) });
+    }
     if (req.method !== 'POST') return fim(405, { erro: 'Método não permitido.' });
 
     const { acao, senha, codigo } = req.body || {};

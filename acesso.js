@@ -9,7 +9,8 @@ let codigoNovo='';
 async function autenticar(){
  let st;
  for(;;){try{st=await Nuvem.api('conta');break}catch(e){$('#modo').textContent=e.message+' Tentando de novo…';await new Promise(ok=>setTimeout(ok,4000))}}
- if(!st.dentro)await telaLogin(st.temConta);
+ if(!st.dentro){await telaLogin(st.temConta);try{st=await Nuvem.api('conta')}catch{}}
+ codigoNovo=st.kit||codigoNovo;
 }
 function telaLogin(temConta){return new Promise(entrou=>{
  let criar=!temConta;const d=document.createElement('div');d.id='login';

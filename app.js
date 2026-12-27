@@ -59,7 +59,7 @@ async function iniciar(){
   const f=document.activeElement?.dataset?.k;render();if(f)$(`[data-k="${f}"]`)?.focus();
  }catch{$('#modo').textContent='Falha ao carregar os dados. Recarregue a página.'}
  if(pronto&&noSite){
-  if(codigoNovo){await completaEmpresa(codigoNovo);if(!S.assinatura)await ativarAssin(codigoNovo)}
+  if(codigoNovo){if(!S.empresa.conta||!S.empresa.endereco)await completaEmpresa(codigoNovo);if(!S.assinatura)await ativarAssin(codigoNovo)}
   codigoNovo='';tutorialSeNovo();
  }
 }
