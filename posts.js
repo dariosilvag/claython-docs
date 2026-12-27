@@ -8,7 +8,7 @@ const P_TIPOS={
 };
 const P_FORMATOS={feed:['Feed (4:5)',1080,1350],quad:['Quadrado',1080,1080],story:['Stories / Status',1080,1920]};
 const POST={tipo:'feito',formato:'feed',tema:'claro',titulo:'',frase:'',legenda:'',n:0,fotos:[null,null],pos:[{x:50,y:50,z:100},{x:50,y:50,z:100}]};
-let pIA=null,pDesenho=0;
+let pDesenho=0;
 const P_LS='cr-post';
 const HASHTAGS='#Manaus #ClaythonRobert #Serviços #Insumos #Orçamento';
 function pLegenda(){const E=S.empresa,t=P_TIPOS[POST.tipo];return`${POST.titulo}! ${POST.frase}\n\n${t.fotos===2?'Veja o antes e depois.':POST.tipo==='chamar'?'Atendemos com orçamento combinado antes de começar.':''}\nOrçamento pelo WhatsApp: ${E.fone}\n${E.cidade}\n\n${S.pref.hashtags??HASHTAGS}`.replace(/\n{3,}/g,'\n\n')}
@@ -24,7 +24,7 @@ function telaPosts(){
  return`<div class="duas posts"><div><div class="card"><h2>Tipo de publicação</h2><div class="row">${Object.entries(P_TIPOS).map(([k,v])=>bot('tipo',k,v.nome)).join('')}</div></div>
  <div class="card"><h2>Foto</h2>${foto(0)}${t.fotos===2?foto(1):''}</div>
  <div class="card"><h2>Arte</h2><div class="row" style="margin-bottom:8px">${Object.entries(P_FORMATOS).map(([k,v])=>bot('formato',k,v[0])).join('')}</div><div class="row" style="margin-bottom:10px">${bot('tema','claro','Fundo claro')}${bot('tema','azul','Fundo azul')}</div>
- <label>Título<input data-p="titulo" maxlength="60" value="${esc(POST.titulo)}"></label><label>Frase<input data-p="frase" maxlength="110" value="${esc(POST.frase)}"></label><div class="row"><button class="o" data-pa="outra">Outra frase</button>${pIA?'<button class="o" data-pa="ia">Criar texto com IA</button>':''}</div></div>
+ <label>Título<input data-p="titulo" maxlength="60" value="${esc(POST.titulo)}"></label><label>Frase<input data-p="frase" maxlength="110" value="${esc(POST.frase)}"></label><div class="row"><button class="o" data-pa="outra">Outra frase</button></div></div>
  </div><div class="previa"><canvas id="arte" class="folha"></canvas><div class="row" style="margin-bottom:12px"><button class="b" data-pa="baixar">Baixar arte</button></div>
  <div class="card"><h2>Legenda</h2><textarea data-p="legenda" id="legenda" style="min-height:170px">${esc(POST.legenda)}</textarea><div class="row" style="margin-top:8px"><button class="b" data-pa="copiar">Copiar legenda</button><button class="o" data-pa="refaz">Refazer legenda</button></div></div></div></div>`;
 }
@@ -82,15 +82,7 @@ async function pLerFoto(arq){
  finally{URL.revokeObjectURL(u)}
 }
 const pLimpa=s=>s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu,'').replace(/[ \t]+$/gm,'').trim();
-async function pTextoIA(){
- const t=P_TIPOS[POST.tipo],fotos=POST.fotos.slice(0,t.fotos).filter(Boolean),op={modelTier:'default',cache:false};
- let comFoto=false;try{comFoto=fotos.length&&!!(await pIA.limits()).images}catch{}
- if(comFoto)op.images=await Promise.all(fotos.map(f=>new Promise(ok=>{const k=Math.min(1,1024/Math.max(f.width,f.height)),c=document.createElement('canvas');c.width=f.width*k;c.height=f.height*k;c.getContext('2d').drawImage(f,0,0,c.width,c.height);c.toBlob(ok,'image/jpeg',.85)})));
- const r=await pIA.json(`Você escreve publicações em português do Brasil para Claython Robert, empresa de prestação de serviços e fornecimento de insumos em Manaus. Tipo: ${t.nome}. ${comFoto?'As fotos anexas são do trabalho: descreva só o que dá para ver, sem inventar marcas, prazos, preços ou garantias, e sem citar pessoas.':'Não invente serviços específicos, prazos, preços ou garantias.'} Texto atual, como referência: "${POST.titulo} - ${POST.frase}". Responda só com JSON: {"titulo":"até 5 palavras","frase":"até 12 palavras","legenda":"2 a 4 linhas com chamada para o WhatsApp ${S.empresa.fone} e 4 hashtags. Nunca use emojis."}`,op);
- if(!r||typeof r.titulo!=='string'||typeof r.frase!=='string'||typeof r.legenda!=='string')throw 0;
- Object.assign(POST,{titulo:pLimpa(r.titulo).slice(0,60),frase:pLimpa(r.frase).slice(0,110),legenda:pLimpa(r.legenda).slice(0,900)});
-}
-async function iniciarPosts(){pFontes().catch(()=>{});try{if(window.claude?.use)pIA=await window.claude.use('sample')}catch{}if(pIA&&tab==='posts')render()}
+async function iniciarPosts(){pFontes().catch(()=>{});}
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.p){POST[t.dataset.p]=t.value;pGuarda();if(t.dataset.p!=='legenda')pArte()}
  else if(t.dataset.pr){const[i,k]=t.dataset.pr.split('.');POST.pos[i][k]=+t.value;pArte()}
@@ -108,7 +100,5 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-pa]'
  else if(a==='baixar'){
   const t=P_TIPOS[POST.tipo];if(POST.tipo!=='chamar'&&POST.fotos.slice(0,t.fotos).some(f=>!f)){msg(t.fotos===2?'Envie as duas fotos antes de baixar.':'Envie a foto antes de baixar.');return}
   pOcupado=true;try{await pArte();const blob=await new Promise(ok=>$('#arte').toBlob(ok,'image/png'));if(await baixar(`post-claython-${POST.tipo}-${hoje()}.png`,blob))msg('Arte baixada.')}finally{pOcupado=false}return}
- else if(a==='ia'){pOcupado=true;b.disabled=true;b.textContent='Criando…';
-  try{await pTextoIA()}catch(err){msg(err?.code==='rate_limited'?'Muitos pedidos agora. Tente daqui a pouco.':'Não consegui criar o texto. Use "Outra frase".')}finally{pOcupado=false}}
  pGuarda();if(tab==='posts')render();
 });

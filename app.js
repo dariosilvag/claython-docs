@@ -1,7 +1,7 @@
 'use strict';
 const EMP={razao:'69 922 727 CLAYTHON ROBERT BARROSO',fantasia:'Claython Robert',resp:'Claython Robert Barroso',cnpj:'69.922.727/0001-22',endereco:'',cidade:'Manaus/AM',email:'claythonrobert@gmail.com',fone:'(92) 99439-4385',banco:'',agencia:'',conta:'',pix:'69.922.727/0001-22'};
-const TIPOS={orc:['ORC','Orçamento'],ctr:['CTR','Contrato'],rec:['REC','Recibo']};
-const S={empresa:{...EMP},clientes:{},itens:{},documentos:{},assinatura:'',pref:{}};
+const TIPOS={orc:['ORC','Orçamento'],ctr:['CTR','Contrato'],rec:['REC','Recibo'],apr:['APR','Apresentação']};
+const S={empresa:{...EMP},clientes:{},itens:{},documentos:{},cases:{},assinatura:'',pref:{}};
 const assinOk=a=>typeof a==='string'&&a.startsWith('data:image/png;base64,')&&a.length<200000;
 let db=null,dl=null,pronto=false,tab='doc',D;
 const $=(q,e=document)=>e.querySelector(q);
@@ -40,7 +40,7 @@ async function salvarEmpresa(e){if(!pronto){msg('Aguarde o carregamento.');retur
 async function iniciar(){
  try{if(window.claude?.use){dl=await window.claude.use('downloads');db=await window.claude.use('db')}}catch{}
  try{
-  if(db){for(const c of['clientes','itens','documentos']){const q=await db.collection(c).get();q.docs.forEach(x=>S[c][x.id]={...x.data()})}
+  if(db){for(const c of['clientes','itens','documentos','cases']){const q=await db.collection(c).get();q.docs.forEach(x=>S[c][x.id]={...x.data()})}
    const e=await db.doc('config/empresa').get();if(e.exists)S.empresa={...EMP,...e.data()};
    const a=await db.doc('config/assinatura').get();if(a.exists&&assinOk(a.data().img))S.assinatura=a.data().img;
    const pf=await db.doc('config/preferencias').get();if(pf.exists)S.pref={...pf.data()}}
@@ -52,12 +52,13 @@ async function iniciar(){
 }
 /* ---------- documento ---------- */
 const novoItem=()=>({cat:'servico',desc:'',un:'un',qtd:'1',valor:''});
-const novo=(tipo='orc')=>({id:uid(),tipo,numero:'',data:hoje(),clienteNome:'',clienteDoc:'',clienteEnd:'',clienteFone:'',clienteEmail:'',itens:[novoItem()],desconto:'',frete:'',validade:'15',prazo:'',inicio:'',local:'',sinal:'50',forma:'PIX ou transferência bancária',garantia:'90',obs:'',valorRec:'',refRec:'',semCliente:false,semAssin:false,...Object.fromEntries(['validade','sinal','garantia','forma','prazo','local'].filter(k=>typeof S.pref?.[k]==='string').map(k=>[k,S.pref[k]]))});
+const novo=(tipo='orc')=>({id:uid(),tipo,numero:'',data:hoje(),clienteNome:'',clienteDoc:'',clienteEnd:'',clienteFone:'',clienteEmail:'',itens:[novoItem()],desconto:'',frete:'',validade:'15',prazo:'',inicio:'',local:'',sinal:'50',forma:'PIX ou transferência bancária',garantia:'90',obs:'',valorRec:'',refRec:'',semCliente:false,semAssin:false,...aprPadrao(),...Object.fromEntries(['validade','sinal','garantia','forma','prazo','local'].filter(k=>typeof S.pref?.[k]==='string').map(k=>[k,S.pref[k]]))});
 const sub=(d,c)=>r2(d.itens.filter(i=>!c||i.cat===c).reduce((a,i)=>a+r2(num(i.qtd)*num(i.valor)),0));
 const total=d=>r2(sub(d)-num(d.desconto)+num(d.frete));
 const usados=d=>d.itens.filter(i=>i.desc.trim());
-function normaliza(o){const d=Object.assign(novo(),o);d.itens=Array.isArray(d.itens)&&d.itens.length?d.itens.map(i=>({...novoItem(),...i,desc:String(i?.desc??'')})):[novoItem()];for(const k of['data','numero','clienteNome','refRec','obs'])d[k]=String(d[k]??'');if(!TIPOS[d.tipo])d.tipo='orc';return d}
+function normaliza(o){const d=Object.assign(novo(),o);d.itens=Array.isArray(d.itens)&&d.itens.length?d.itens.map(i=>({...novoItem(),...i,desc:String(i?.desc??'')})):[novoItem()];for(const k of['data','numero','clienteNome','refRec','obs'])d[k]=String(d[k]??'');if(!TIPOS[d.tipo])d.tipo='orc';for(const k of['aprServico','aprTexto','aprServicos','aprDif'])d[k]=String(d[k]??'');if(!Array.isArray(d.aprCases))d.aprCases=[];return d}
 function validar(d){
+ if(d.tipo==='apr')return linhas(d.aprServicos).length||d.aprCases.length?'':'Liste o que você faz ou marque pelo menos um case.';
  if(!d.semCliente&&!d.clienteNome.trim())return'Informe o nome do cliente.';
  if(d.tipo==='rec'){if(num(d.valorRec)<=0)return'Informe o valor recebido.';if(!d.refRec.trim())return'Informe a que se refere o recibo.';return''}
  if(!usados(d).length)return'Adicione pelo menos um item com descrição.';
@@ -70,13 +71,14 @@ function validar(d){
 function proximo(tipo,data){const p=TIPOS[tipo][0]+'-'+data.slice(0,4)+'-';const n=Math.max(0,...Object.values(S.documentos).filter(x=>x.numero?.startsWith(p)).map(x=>+x.numero.slice(p.length)));return p+String(n+1).padStart(3,'0')}
 /* blocos: a mesma lista gera a prévia e o PDF */
 function blocos(d){
+ if(d.tipo==='apr')return blocosApr(d);
  const E=S.empresa,assin=d.semAssin?'':S.assinatura,B=[],H=t=>B.push(['h',t]),P=t=>B.push(['p',t]);
  const L='____________________________',nomeCli=d.semCliente?'':d.clienteNome;
  if(d.semCliente)d={...d,clienteNome:L+L,clienteDoc:'',clienteEnd:'',clienteFone:'',clienteEmail:''};
  const emBranco=`\nNome: ${L+L}\nCPF/CNPJ: ${L}\nEndereço: ${L+L}\nTelefone: ${L}   E-mail: ${L}`;
  const cli=d.semCliente?emBranco:`${d.clienteNome}, CPF/CNPJ ${d.clienteDoc||'____________________'}, endereço: ${d.clienteEnd||'________________________________________'}${d.clienteFone?', telefone '+d.clienteFone:''}${d.clienteEmail?', e-mail '+d.clienteEmail:''}`;
  const emp=`${E.razao}, inscrita no CNPJ ${E.cnpj}${E.endereco?', com sede em '+E.endereco:''}, ${E.cidade}, representada por ${E.resp}, e-mail ${E.email}, WhatsApp ${E.fone}`;
- const banco=[`PIX (CNPJ): ${E.pix} | ${E.banco}`,E.agencia&&`agência ${E.agencia}`,E.conta&&`conta ${E.conta}`,`titular ${E.razao}`].filter(Boolean).join(', ').replace(/ \| (, |$)/,', ');
+ const banco=`PIX (CNPJ): ${E.pix} | ${E.banco}, agência ${E.agencia}, conta ${E.conta}, titular ${E.razao}`;
  const ficha=d.semCliente?[['Nome',''],['CPF/CNPJ',''],['Endereço',''],['Telefone',''],['E-mail','']]:[['Nome',nomeCli],['CPF/CNPJ',d.clienteDoc],['Endereço',d.clienteEnd],['Telefone',d.clienteFone],['E-mail',d.clienteEmail]].filter(x=>x[1]);
  const tot=total(d),sinal=r2(tot*num(d.sinal)/100),its=usados(d);
  const tabela=()=>{B.push(['t',its.map((i,n)=>[String(n+1),i.desc+(i.cat==='insumo'?' (insumo)':' (serviço)'),`${String(i.qtd).replace('.',',')} ${i.un}`,brl(num(i.valor)),brl(r2(num(i.qtd)*num(i.valor)))])]);
@@ -138,7 +140,7 @@ function pdf(B){
   cabe(Math.ceil(sigs.length/2)*alt);
   for(let i=0;i<sigs.length;i+=duas?2:1){const base=y+(img&&i===0?18:14);
    sigs.slice(i,i+(duas?2:1)).forEach(([nome,papel,assin],j)=>{const x=duas?(j?R-lw:L):105-lw/2,c=x+lw/2;
-    if(assin){const m=p.getImageProperties(assin),k=Math.min(55/m.width,15/m.height),w=m.width*k,h=m.height*k;p.addImage(assin,'PNG',c-w/2,base-h-.3,w,h,'assin','FAST')}
+    if(assin){const m=p.getImageProperties(assin),k=Math.min(62/m.width,23/m.height),w=m.width*k,h=m.height*k;p.addImage(assin,'PNG',c-w/2,base-h*.68,w,h,'assin','FAST')}
     risco(x,x+lw,base,TINTA,.25);let yy=base+4.2;
     quebra(nome,lw,10,'bold').forEach(l=>{p.text(l,c,yy,{align:'center'});yy+=4});
     quebra(String(papel).toUpperCase(),lw,7.8,'bold').forEach(l=>{fonte(7.8,'bold',OURO);p.text(l,c,yy,{align:'center'});yy+=3.4})});
@@ -156,6 +158,12 @@ function pdf(B){
   else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=11}
   else if(k==='t'){cabe(18);cabTab();a.forEach(r=>{const d=quebra(r[1],88,10.5,'normal'),q=quebra(r[2],22,10.5,'normal'),h=Math.max(d.length,q.length)*4.5+2.2;if(y+h>FIM){nova();cabTab()}
     fonte(10.5);p.text(r[0],cols[0],y);d.forEach((l,n)=>p.text(l,cols[1],y+n*4.5));q.forEach((l,n)=>p.text(l,cols[2],y+n*4.5));p.text(limpa(r[3]),cols[3],y,{align:'right'});p.text(limpa(r[4]),cols[4],y,{align:'right'});y+=h;risco(L,R,y-4.2,LINHA,.2)})}
+  else if(k==='case'){const tit=quebra(a.titulo,W,13,'bold'),tx=a.texto?quebra(a.texto,W,11,'normal'):[],n=a.fotos.length,mw=n>1?83:120,mh=n>1?70:80;
+    const fs=a.fotos.map(f=>{const m=p.getImageProperties(f),z=Math.min(mw/m.width,mh/m.height);return[f,m.width*z,m.height*z]}),hf=n?Math.max(...fs.map(f=>f[2])):0;
+    const alt=tit.length*5.5+tx.length*4.8+hf+8;cabe(alt+(a.primeiro?14:0));
+    if(a.primeiro){y+=2.5;fonte(10,'bold',OURO);p.text('SERVIÇOS JÁ REALIZADOS',L,y);y+=7}
+    tit.forEach(l=>{fonte(13,'bold',NAVY);p.text(l,L,y);y+=5.5});tx.forEach(l=>{fonte(11);p.text(l,L,y);y+=4.8});y+=1;
+    fs.forEach(([f,w,h],j)=>{const x=n>1?L+j*87+(83-w)/2:105-w/2;p.addImage(f,'JPEG',x,y,w,h,'case-'+a.id+'-'+j,'FAST')});y+=hf+7}
   else if(k==='tot'){cabe(a.length*5.2+3);a.forEach(x=>{const T=x[0]==='TOTAL';if(T){risco(R-70,R,y-3.6,NAVY,.4);y+=1}fonte(T?13:10.5,T?'bold':'normal',T?NAVY:MUDO);p.text(limpa(x[0]),R-36,y,{align:'right'});p.text(limpa(x[1]),R-2,y,{align:'right'});y+=5.2});y+=2}
  });
  assinaturas();
@@ -206,7 +214,7 @@ async function salvarDoc(){
   if(db){try{const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}catch{msg('Sem conexão para numerar o documento. Tente de novo.');return false}}
   D.numero=proximo(D.tipo,D.data||hoje())}
  await gravar('documentos',D.id,structuredClone(D));
- if(D.semCliente){lsSet(DR,D);return true}
+ if(D.semCliente||!D.clienteNome.trim()){lsSet(DR,D);return true}
  const k=Object.keys(S.clientes).find(i=>S.clientes[i].nome.trim().toLowerCase()===D.clienteNome.trim().toLowerCase())||uid();
  const v0=S.clientes[k]||{},c={nome:D.clienteNome.trim(),doc:D.clienteDoc||v0.doc||'',end:D.clienteEnd||v0.end||'',fone:D.clienteFone||v0.fone||'',email:D.clienteEmail||v0.email||''};
  if(JSON.stringify(S.clientes[k])!==JSON.stringify(c))await gravar('clientes',k,c);
@@ -223,21 +231,21 @@ const marca=(k,rot)=>`<label class="chk"><input type="checkbox" data-c="${k}"${D
 const campo=(k,rot,extra='',v=D[k])=>`<label>${rot}<input data-k="${k}" value="${esc(v)}" ${extra}></label>`;
 const itemHtml=(i,n)=>`<div class="item" data-n="${n}"><div class="g2"><label>Tipo<select data-i="cat"><option value="servico"${i.cat==='servico'?' selected':''}>Serviço</option><option value="insumo"${i.cat==='insumo'?' selected':''}>Insumo</option></select></label><label>Unidade<input data-i="un" value="${esc(i.un)}"></label></div><label>Descrição<input data-i="desc" list="dlItens" value="${esc(i.desc)}"></label><div class="g3"><label>Qtd<input data-i="qtd" inputmode="decimal" value="${esc(i.qtd)}"></label><label>Valor unit. (R$)<input data-i="valor" inputmode="decimal" value="${esc(i.valor)}"></label><label>&nbsp;<button class="o del" data-a="rmItem" style="display:block;width:100%;margin-top:3px">Remover</button></label></div></div>`;
 function telaDoc(){
- const r=D.tipo==='rec',c=D.tipo==='ctr';
+ const r=D.tipo==='rec',c=D.tipo==='ctr',ap=D.tipo==='apr';
  return`<div class="duas"><div><div class="card"><div class="row">${Object.entries(TIPOS).map(([k,v])=>`<button class="${D.tipo===k?'b':'o'}" data-a="tipo" data-v="${k}">${v[1]}</button>`).join('')}<button class="o" data-a="limpar">Novo em branco</button></div><p class="mu">${D.numero?'Editando '+esc(D.numero):'Número gerado ao salvar'}</p><div class="g2">${campo('data','Data','type="date"')}${D.tipo==='orc'?campo('validade','Validade (dias)','inputmode="numeric"'):''}</div></div>
  <div class="card"><h2>Cliente</h2>${marca('semCliente','Sem cliente (deixar linhas para preencher à mão)')}${D.semCliente?'':`<button class="b sel-cli" data-a="cliHub">Selecionar cliente cadastrado</button>${campo('clienteNome','Nome / razão social','list="dlCli"')}<div class="g2">${campo('clienteDoc','CPF / CNPJ')}${campo('clienteFone','Telefone','inputmode="tel"')}</div>${r?'':campo('clienteEnd','Endereço')+campo('clienteEmail','E-mail','type="email"')}`}</div>
- <div class="card"><h2>Assinatura</h2>${S.assinatura?marca('semAssin','Sair sem a assinatura padrão'):'<p class="mu">Nenhuma assinatura cadastrada.</p><button class="o" data-a="aba" data-v="emp">Cadastrar assinatura</button>'}</div></div><div>
- ${r?`<div class="card"><h2>Recibo</h2>${campo('valorRec','Valor recebido (R$)','inputmode="decimal"')}${campo('refRec','Referente a')}${campo('forma','Forma de pagamento')}</div>`:
+ ${ap?'':`<div class="card"><h2>Assinatura</h2>${S.assinatura?marca('semAssin','Sair sem a assinatura padrão'):'<p class="mu">Nenhuma assinatura cadastrada.</p><button class="o" data-a="aba" data-v="emp">Cadastrar assinatura</button>'}</div>`}</div><div>
+ ${ap?telaApr():r?`<div class="card"><h2>Recibo</h2>${campo('valorRec','Valor recebido (R$)','inputmode="decimal"')}${campo('refRec','Referente a')}${campo('forma','Forma de pagamento')}</div>`:
  `<div class="card"><h2>Serviços e insumos</h2><button class="b sel-cli" data-a="catHub">Escolher do catálogo</button><div id="itens">${D.itens.map(itemHtml).join('')}</div><div class="row" style="margin-top:8px"><button class="o" data-a="addItem">+ Item</button></div><div class="g2" style="margin-top:10px">${campo('desconto','Desconto (R$)','inputmode="decimal"')}${campo('frete','Frete / deslocamento (R$)','inputmode="decimal"')}</div><div class="tot" id="tot">Total: ${brl(total(D))}</div></div>
  <div class="card"><h2>Condições</h2><div class="g2">${campo('sinal','Sinal (%)','inputmode="numeric"')}${campo('garantia','Garantia (dias)','inputmode="numeric"')}</div>${campo('forma','Forma de pagamento')}${campo('prazo','Prazo de entrega/execução','placeholder="ex.: 10 dias úteis"')}${c?campo('inicio','Início previsto','type="date"'):''}${campo('local','Local de entrega/execução')}<label>${c?'Disposições especiais':'Observações'}<textarea data-k="obs">${esc(D.obs)}</textarea></label></div>`}
  </div></div>
- <div class="row acoes"><button class="b" data-a="pdf">Gerar PDF</button><button class="o" data-a="salvar">Salvar</button><button class="o" data-a="ver">Ver prévia</button>${D.numero&&!r?`${D.tipo==='orc'?'<button class="o" data-a="derivar" data-v="ctr">Virar contrato</button>':''}<button class="o" data-a="derivar" data-v="rec">Gerar recibo</button>`:''}</div>
+ <div class="row acoes"><button class="b" data-a="pdf">Gerar PDF</button><button class="o" data-a="salvar">Salvar</button><button class="o" data-a="ver">Ver prévia</button>${D.numero&&!r&&!ap?`${D.tipo==='orc'?'<button class="o" data-a="derivar" data-v="ctr">Virar contrato</button>':''}<button class="o" data-a="derivar" data-v="rec">Gerar recibo</button>`:''}</div>
  <div id="prev" style="display:none;margin-top:12px"></div><datalist id="dlCli"></datalist><datalist id="dlItens"></datalist>`;
 }
 function atualizaListas(){const a=$('#dlCli'),b=$('#dlItens');if(a)a.innerHTML=Object.values(S.clientes).map(c=>`<option value="${esc(c.nome)}">`).join('');if(b)b.innerHTML=Object.values(S.itens).map(c=>`<option value="${esc(c.desc)}">`).join('')}
 const lista=(o,fn,vazio)=>Object.entries(o).length?Object.entries(o).map(fn).join(''):`<p class="mu">${vazio}</p>`;
 function telaHist(){const o=Object.fromEntries(Object.entries(S.documentos).sort((a,b)=>(b[1].data+b[1].numero).localeCompare(a[1].data+a[1].numero)));
- return`<div class="card"><h2>Documentos salvos</h2>${lista(o,([id,d])=>`<div class="lst"><div><b>${esc(d.numero)}</b> · ${esc(d.semCliente?'(cliente em branco)':d.clienteNome)}<div class="mu">${dt(d.data)} · ${brl(d.tipo==='rec'?num(d.valorRec):total(d))}</div></div><div class="row"><button class="o" data-a="abrir" data-v="${esc(id)}">Abrir</button><button class="o del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div></div>`,'Nenhum documento ainda.')}</div>`}
+ return`<div class="card"><h2>Documentos salvos</h2>${lista(o,([id,d])=>`<div class="lst"><div><b>${esc(d.numero)}</b> · ${esc(d.semCliente?'(cliente em branco)':d.clienteNome||'(sem cliente)')}<div class="mu">${dt(d.data)} · ${d.tipo==='apr'?esc(d.aprServico||'Apresentação comercial'):brl(d.tipo==='rec'?num(d.valorRec):total(d))}</div></div><div class="row"><button class="o" data-a="abrir" data-v="${esc(id)}">Abrir</button><button class="o del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div></div>`,'Nenhum documento ainda.')}</div>`}
 function telaItens(){return`<div class="card"><h2>Novo item do catálogo</h2><label>Tipo<select id="nCat"><option value="servico">Serviço</option><option value="insumo">Insumo</option></select></label><label>Descrição<input id="nDesc"></label><div class="g2"><label>Unidade<input id="nUn" value="un"></label><label>Valor unit. (R$)<input id="nVal" inputmode="decimal"></label></div><button class="b" data-a="addCat">Adicionar</button></div><div class="card"><h2>Catálogo</h2>${lista(S.itens,([id,i])=>`<div class="lst"><div><b>${esc(i.desc)}</b><div class="mu">${i.cat==='insumo'?'Insumo':'Serviço'} · ${brl(num(i.valor))} / ${esc(i.un)}</div></div><button class="o del" data-a="excluir" data-col="itens" data-v="${esc(id)}">Excluir</button></div>`,'Cadastre aqui o que você vende com frequência. No documento, a descrição sugere e preenche o preço.')}</div>`}
 const CE={razao:'Razão social',fantasia:'Nome fantasia',resp:'Responsável',cnpj:'CNPJ',endereco:'Endereço da empresa',cidade:'Cidade/UF',email:'E-mail',fone:'WhatsApp',banco:'Banco',agencia:'Agência',conta:'Conta',pix:'Chave PIX'};
 function telaEmp(){return`<div class="card"><h2>Assinatura padrão</h2>${S.assinatura?`<img class="assin" src="${esc(S.assinatura)}" alt="Assinatura cadastrada"><div class="row"><button class="o del" data-a="delAssin">Remover</button></div><p class="mu">Para trocar, desenhe ou envie outra.</p>`:''}<p class="mu">Desenhe com o dedo no quadro:</p><canvas id="pad" width="900" height="300"></canvas><div class="row"><button class="b" data-a="salvarPad">Salvar desenho</button><button class="o" data-a="limparPad">Limpar</button></div><label style="margin-top:12px">Ou envie uma foto da assinatura em papel branco<input type="file" id="fotoAssin" accept="image/*"></label></div><div class="card"><h2>Dados da empresa</h2><p class="mu">Estes dados saem no texto e no rodapé dos documentos. O logotipo do topo é fixo.</p>${Object.entries(CE).map(([k,v])=>`<label>${v}<input data-e="${k}" value="${esc(S.empresa[k])}"></label>`).join('')}<button class="b" data-a="salvarEmp">Salvar dados</button></div>`}
@@ -245,12 +253,13 @@ function telaEmp(){return`<div class="card"><h2>Assinatura padrão</h2>${S.assin
 const PADROES={validade:['Validade do orçamento (dias)','15'],sinal:['Sinal (%)','50'],garantia:['Garantia (dias)','90'],forma:['Forma de pagamento','PIX ou transferência bancária'],prazo:['Prazo de entrega/execução',''],local:['Local de entrega/execução','']};
 const temaAtual=()=>lsGet('cr-tema')||'auto';
 function aplicaTema(){const t=temaAtual();if(t==='auto')delete document.documentElement.dataset.tema;else document.documentElement.dataset.tema=t}
-const virgem=d=>!d.numero&&!d.clienteNome&&!d.valorRec&&!d.obs&&!d.desconto&&!d.frete&&!d.itens.some(i=>i.desc.trim()||i.valor);
+const virgem=d=>!d.numero&&!d.clienteNome&&!d.valorRec&&!d.obs&&!d.desconto&&!d.frete&&!d.aprServico&&!d.aprCases?.length&&!d.itens.some(i=>i.desc.trim()||i.valor);
 async function salvarPref(p){if(!pronto){msg('Aguarde o carregamento.');return}
  try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;if(virgem(D)){D=novo(D.tipo);lsSet(DR,D)}msg('Configurações salvas.')}catch{msg('Não foi possível salvar.')}}
 function telaCfg(){const t=temaAtual(),p=S.pref;return`<div class="card"><h2>Aparência</h2><div class="row">${[['auto','Automático'],['claro','Claro'],['escuro','Escuro']].map(([k,v])=>`<button class="${t===k?'b':'o'}" data-a="tema" data-v="${k}">${v}</button>`).join('')}</div><p class="mu">Vale só neste aparelho.</p></div>
 <div class="card"><h2>Padrões dos documentos</h2><p class="mu">Já vêm preenchidos em cada documento novo.</p>${Object.entries(PADROES).map(([k,[r,v]])=>`<label>${r}<input data-cf="${k}" value="${esc(p[k]??v)}"></label>`).join('')}<label>Hashtags das legendas<input data-cf="hashtags" value="${esc(p.hashtags??HASHTAGS)}"></label><button class="b" data-a="salvarPref">Salvar padrões</button></div>
 <div class="card"><h2>Empresa e assinatura</h2><p class="mu">Dados, conta, PIX e assinatura que saem nos documentos.</p><button class="o" data-a="aba" data-v="emp">Abrir dados da empresa</button></div>
+<div class="card"><h2>Ajuda${noSite?' e acesso':''}</h2><div class="row"><button class="o" data-a="tutorial">Ver o tutorial</button>${noSite?'<button class="o" data-a="sair">Sair</button>':''}</div></div>
 <div class="card"><h2>Cópia de segurança</h2><div class="row"><button class="o" data-a="exportar">Baixar backup</button></div><label style="margin-top:10px">Restaurar backup (.json)<input type="file" id="imp" accept=".json,application/json"></label></div>`}
 const ABAS={doc:['Documento',telaDoc],hist:['Histórico',telaHist],cli:['Clientes',telaCli],itens:['Catálogo',telaItens],posts:['Posts',telaPosts],emp:['Empresa',telaEmp]};
 function ligaPad(){const c=$('#pad');if(!c)return;const g=c.getContext('2d');g.lineWidth=5;g.lineCap=g.lineJoin='round';g.strokeStyle='#06283D';let on=false;
@@ -276,7 +285,7 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='fotoAssin'&&e.target.files[0]){const u=URL.createObjectURL(e.target.files[0]);try{const i=await carrega(u),k=Math.min(1,1200/Math.max(i.width,i.height));await salvarAssin(recorta(i,Math.round(i.width*k),Math.round(i.height*k))||'x')}catch{msg('Não consegui abrir essa imagem.')}finally{URL.revokeObjectURL(u);delete imagens[u]}return}
  if(e.target.id!=='imp'||!e.target.files[0])return;
  try{const j=JSON.parse(await e.target.files[0].text());if(!j.documentos||!j.clientes)throw 0;
-  for(const c of['clientes','itens','documentos'])for(const[id,o]of Object.entries(j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):o)}
+  for(const c of['clientes','itens','documentos','cases'])for(const[id,o]of Object.entries(j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
   if(j.empresa)await salvarEmpresa({...EMP,...j.empresa});if(assinOk(j.assinatura))await salvarAssin(j.assinatura);msg('Backup restaurado.');render()}catch{msg('Arquivo de backup inválido ou restauração incompleta.')}
 });
 let ocupado=false;
@@ -285,7 +294,12 @@ document.addEventListener('click',async e=>{
  try{
   if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){D.id=uid();D.numero=''}D.tipo=v;lsSet(DR,D);render()}}
   else if(a==='tema'){lsSet('cr-tema',v);aplicaTema();render()}
-  else if(a==='salvarPref'){await salvarPref(Object.fromEntries([...document.querySelectorAll('[data-cf]')].map(x=>[x.dataset.cf,x.value.trim()])))}
+  else if(a==='salvarPref'){await salvarPref({...S.pref,...Object.fromEntries([...document.querySelectorAll('[data-cf]')].map(x=>[x.dataset.cf,x.value.trim()]))})}
+  else if(a==='aprPadrao'){if(!pronto)msg('Aguarde o carregamento.');else{const p={...S.pref,aprTexto:D.aprTexto,aprServicos:D.aprServicos,aprDif:D.aprDif};try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;msg('Textos padrão salvos.')}catch{msg('Não foi possível salvar.')}}}
+  else if(a==='tutorial'){tutorial()}
+  else if(a==='sair'){sair()}
+  else if(a==='caseNovo'){caseForm('')}
+  else if(a==='caseEditar'){caseForm(v)}
   else if(a==='cliHub'){cliHub()}
   else if(a==='catHub'){catHub()}
   else if(a==='cliSalvar'){await cliSalvar()}
@@ -296,7 +310,7 @@ document.addEventListener('click',async e=>{
   else if(a==='rmItem'){D.itens.splice(b.closest('.item').dataset.n,1);if(!D.itens.length)D.itens.push(novoItem());lsSet(DR,D);render()}
   else if(a==='salvar'){if(await salvarDoc()){render();msg(D.numero+' salvo.')}}
   else if(a==='ver'){const er=validar(D);if(er)msg(er);else{const p=$('#prev');await previa(blocos(D),p);p.scrollIntoView({behavior:'smooth'})}}
-  else if(a==='pdf'){if(await salvarDoc()){const n=`${D.numero} ${D.semCliente?'em branco':D.clienteNome}`.normalize('NFD').replace(/[^\w -]/g,'').trim().slice(0,70)+'.pdf';const blob=pdf(blocos(D)).output('blob');render();if(await baixar(n,blob))msg('PDF gerado: '+n)}}
+  else if(a==='pdf'){if(await salvarDoc()){const n=`${D.numero} ${D.tipo==='apr'?D.clienteNome||D.aprServico:D.semCliente?'em branco':D.clienteNome}`.normalize('NFD').replace(/[^\w -]/g,'').trim().slice(0,70)+'.pdf';const blob=pdf(blocos(D)).output('blob');render();if(await baixar(n,blob))msg('PDF gerado: '+n)}}
   else if(a==='derivar'){if(await salvarDoc())derivar(v)}
   else if(a==='abrir'){D=normaliza(structuredClone(S.documentos[v]));lsSet(DR,D);tab='doc';render()}
   else if(a==='usar'){const c=S.clientes[v];D=novo('orc');Object.assign(D,{clienteNome:c.nome,clienteDoc:c.doc,clienteEnd:c.end,clienteFone:c.fone,clienteEmail:c.email});tab='doc';render()}
