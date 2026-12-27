@@ -39,7 +39,7 @@ async function gravar(col,id,obj){
 async function gravarVarios(col,itens){
  if(!db?.lote){for(const[id,o]of Object.entries(itens))await gravar(col,id,o);return}
  if(!pronto){msg('Aguarde: os dados ainda estão carregando.');throw 0}
- try{await db.lote(col,Object.entries(itens).map(([id,obj])=>({id,obj})));Object.assign(S[col],itens)}
+ try{await db.lote(col,Object.entries(itens).map(([id,obj])=>({id,obj})));for(const[id,o]of Object.entries(itens))if(o===null)delete S[col][id];else S[col][id]=o}
  catch(e){msg(e?.message||'Não foi possível salvar. Tente de novo.');throw e}
 }
 async function salvarEmpresa(e){if(!pronto){msg('Aguarde o carregamento.');return}
@@ -232,14 +232,18 @@ async function baixar(nome,blob){
  if(window.claude?.use){msg('Esta visualização não permite baixar arquivos.');return false}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return true;
 }
+let parcelasNovas=0;
+const avisoParcelas=()=>parcelasNovas?` ${parcelasNovas} mensalidades lançadas no Financeiro.`:'';
 async function salvarDoc(){
  const e=validar(D);if(e){msg(e);return false}
   if(!D.numero||!D.numero.startsWith(TIPOS[D.tipo][0])){
   if(db){try{const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}catch{msg('Sem conexão para numerar o documento. Tente de novo.');return false}}
   D.numero=proximo(D.tipo,D.data||hoje())}
- const anterior=S.documentos[D.id]?.numero;
+ const anterior=S.documentos[D.id]?.numero,jaLancado=S.documentos[D.id]?.mens||null;D.mens=jaLancado;parcelasNovas=0;
  try{await gravar('documentos',D.id,structuredClone(D))}catch(x){if(D.numero!==anterior)D.numero='';lsSet(DR,D);throw x}
- if(D.tipo==='rec')await gravar('lanc',D.id,lancLimpo({desc:D.numero+' · '+D.refRec,valor:D.valorRec,data:D.data,pago:true,cliente:D.semCliente?'':D.clienteNome.trim(),cat:S.lanc[D.id]?.cat||'Serviço'}));
+ const t=termos(D);
+ if(t||jaLancado){parcelasNovas=await lancaParcelas(D.id,jaLancado,t);D.mens=t;await gravar('documentos',D.id,structuredClone(D))}
+ if(D.tipo==='rec'&&!await baixaParcela(D))await gravar('lanc',D.id,lancLimpo({desc:D.numero+' · '+D.refRec,valor:D.valorRec,data:D.data,pago:true,cliente:D.semCliente?'':D.clienteNome.trim(),cat:S.lanc[D.id]?.cat||'Serviço'}));
  if(D.semCliente||!D.clienteNome.trim()){lsSet(DR,D);return true}
  const k=Object.keys(S.clientes).find(i=>S.clientes[i].nome.trim().toLowerCase()===D.clienteNome.trim().toLowerCase())||uid();
  const v0=S.clientes[k]||{},c={nome:D.clienteNome.trim(),doc:D.clienteDoc||v0.doc||'',end:D.clienteEnd||v0.end||'',fone:D.clienteFone||v0.fone||'',email:D.clienteEmail||v0.email||''};
@@ -252,6 +256,7 @@ function derivar(tipo){
  if(tipo==='rec'){const t=total(o),s=r2(t*num(o.sinal)/100);o.valorRec=String(s>0?s:t).replace('.',',');o.refRec=`${s>0&&s<t?'sinal':'pagamento'} do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`;
   if(o.modal==='mensal'){o.valorRec=String(t).replace('.',',');o.parcela='1';o.refRec=`serviço mensal do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`}}
  if(tipo==='rel'){o.relRef=D.numero;o.relServicos=usados(o).filter(i=>i.cat==='servico').map(i=>i.desc).join('\n');o.relMateriais=usados(o).filter(i=>i.cat==='insumo').map(i=>i.desc).join('\n');o.relTitulo=o.relServicos.split('\n')[0]||''}
+ o.mens=null;o.ctrId=tipo==='rec'&&D.tipo==='ctr'&&o.modal==='mensal'?D.id:'';
  D=o;lsSet(DR,D);tab='doc';render();scrollTo(0,0);msg(TIPOS[tipo][1]+' criado. Confira e gere o documento.');
 }
 /* ---------- telas ---------- */
@@ -343,7 +348,7 @@ let ocupado=false;
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;if(a==='aba'){tab=v;render();return}if(ocupado)return;ocupado=true;
  try{
-  if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){D.id=uid();D.numero=''}D.tipo=v;lsSet(DR,D);render()}}
+  if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){D.id=uid();D.numero=''}D.tipo=v;D.ctrId='';D.mens=null;lsSet(DR,D);render()}}
   else if(a==='tema'){lsSet('cr-tema',v);aplicaTema();render()}
   else if(a==='salvarPref'){await salvarPref({...S.pref,...Object.fromEntries([...document.querySelectorAll('[data-cf]')].map(x=>[x.dataset.cf,x.value.trim()]))})}
   else if(a==='aprPadrao'){if(!pronto)msg('Aguarde o carregamento.');else{const p={...S.pref,...Object.fromEntries(APR_K.map(k=>[k,D[k]]))};try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;msg('Textos padrão salvos.')}catch{msg('Não foi possível salvar.')}}}
@@ -360,7 +365,7 @@ document.addEventListener('click',async e=>{
   else if(a==='limpar'){D=novo(D.tipo);lsSet(DR,D);render()}
   else if(a==='addItem'){D.itens.push(novoItem());render()}
   else if(a==='rmItem'){D.itens.splice(b.closest('.item').dataset.n,1);if(!D.itens.length)D.itens.push(novoItem());lsSet(DR,D);render()}
-  else if(a==='salvar'){if(await salvarDoc()){render();msg(D.numero+' salvo.')}}
+  else if(a==='salvar'){if(await salvarDoc()){render();msg(D.numero+' salvo.'+avisoParcelas())}}
   else if(a==='modal'){D.modal=v;lsSet(DR,D);render()}
   else if(a==='addCl'){D.clausulas.push({t:'',x:''});lsSet(DR,D);render()}
   else if(a==='rmCl'){D.clausulas.splice(+v,1);lsSet(DR,D);render()}
@@ -369,11 +374,11 @@ document.addEventListener('click',async e=>{
   else if(a==='pdf'||a==='word'||a==='pptx'){if(await salvarDoc()){
     if(D.tipo==='rel'&&!await carregaFotosRel(D)){render();msg('Não consegui carregar todas as fotos. Confira a internet e tente de novo.')}
     else{const ext={pdf:'.pdf',word:'.docx',pptx:'.pptx'}[a],n=`${D.numero} ${D.tipo==='apr'?D.clienteNome||D.aprServico:D.semCliente?'em branco':D.clienteNome}`.normalize('NFD').replace(/[^\w -]/g,'').trim().slice(0,70)+ext;
-     msg('Gerando arquivo…');try{const blob=a==='word'?await wordDoc(blocos(D)):a==='pptx'?await pptxSlides(D):D.tipo==='apr'?await pdfSlides(D):pdf(blocos(D)).output('blob');render();if(await baixar(n,blob))msg('Arquivo gerado: '+n)}catch(x){console.error(x);msg('Não consegui gerar o arquivo. Confira a internet e tente de novo.')}}}}
+     msg('Gerando arquivo…');try{const blob=a==='word'?await wordDoc(blocos(D)):a==='pptx'?await pptxSlides(D):D.tipo==='apr'?await pdfSlides(D):pdf(blocos(D)).output('blob');render();if(await baixar(n,blob))msg('Arquivo gerado: '+n+'.'+avisoParcelas())}catch(x){console.error(x);msg('Não consegui gerar o arquivo. Confira a internet e tente de novo.')}}}}
   else if(a==='derivar'){if(await salvarDoc())derivar(v)}
   else if(a==='abrir'){D=normaliza(structuredClone(S.documentos[v]));lsSet(DR,D);tab='doc';render();if(D.tipo==='rel'){const d=D;await carregaFotosRel(d);if(D===d&&tab==='doc')render()}}
   else if(a==='usar'){const c=S.clientes[v];D=novo('orc');Object.assign(D,{clienteNome:c.nome,clienteDoc:c.doc,clienteEnd:c.end,clienteFone:c.fone,clienteEmail:c.email});tab='doc';render()}
-  else if(a==='excluir'){if(b.dataset.ok){await gravar(b.dataset.col,v,null);render()}else{b.dataset.ok=1;b.textContent='Toque de novo'}}
+  else if(a==='excluir'){if(b.dataset.ok){const m=b.dataset.col==='documentos'&&S.documentos[v]?.mens;if(m)await lancaParcelas(v,m,null);await gravar(b.dataset.col,v,null);render()}else{b.dataset.ok=1;b.textContent='Toque de novo'}}
   else if(a==='addCat'){const d=$('#nDesc').value.trim(),val=$('#nVal').value;if(!d||num(val)<=0)msg('Informe descrição e valor.');else{await gravar('itens',uid(),{cat:$('#nCat').value,desc:d,un:$('#nUn').value||'un',valor:val});render()}}
   else if(a==='limparPad'){const c=$('#pad');c.getContext('2d').clearRect(0,0,c.width,c.height);delete c.dataset.sujo}
   else if(a==='salvarPad'){const c=$('#pad');if(!c.dataset.sujo)msg('Desenhe a assinatura primeiro.');else await salvarAssin(recorta(c,c.width,c.height)||'x')}

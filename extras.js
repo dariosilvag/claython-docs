@@ -4,8 +4,8 @@ const REL={
  relTestes:'Após a conclusão dos serviços, foram verificados os componentes e o funcionamento do equipamento.',
  relEntrega:'Por meio deste relatório, registramos a conclusão dos serviços descritos, entregues ao cliente.'
 };
-const extrasPadrao=()=>({modal:'avulso',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',...REL});
-const EXTRA_TXT=['meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relTestes','relEntrega','local','garantia','valorRec','forma'];
+const extrasPadrao=()=>({modal:'avulso',ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',...REL});
+const EXTRA_TXT=['ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relTestes','relEntrega','local','garantia','valorRec','forma'];
 function normalizaExtras(d){
  for(const k of EXTRA_TXT)d[k]=String(d[k]??'');
  if(d.modal!=='mensal')d.modal='avulso';
@@ -16,6 +16,40 @@ function normalizaExtras(d){
 const nMeses=d=>Math.min(120,Math.max(1,Math.round(num(d.meses))||12));
 const diaV=d=>Math.min(28,Math.max(1,Math.round(num(d.diaVenc))||10));
 const mensal=d=>d.modal==='mensal'&&['orc','ctr','rec'].includes(d.tipo);
+
+/* ---------- contrato mensal no Financeiro ---------- */
+const termos=d=>{if(d.tipo!=='ctr'||d.modal!=='mensal')return null;
+ const ini=d.inicio||d.data||hoje();let p=ini.slice(0,8)+String(diaV(d)).padStart(2,'0');if(p<ini)p=mesDia(p,1);
+ return{n:nMeses(d),v:total(d),p,num:d.numero,cli:d.semCliente?'':d.clienteNome.trim()}};
+const idParcela=(id,i)=>id+'m'+i;
+async function lancRecentes(){if(db){const q=await db.collection('lanc').get();S.lanc=Object.fromEntries(q.docs.map(x=>[x.id,{...x.data()}]))}}
+async function gravarLancs(ops){const e=Object.entries(ops);for(let i=0;i<e.length;i+=100)await gravarVarios('lanc',Object.fromEntries(e.slice(i,i+100)))}
+/* antes = termos já lançados; t = termos atuais (null tira o que ainda está em aberto). Parcela recebida nunca muda. */
+async function lancaParcelas(id,antes,t){
+ if(JSON.stringify(antes||null)===JSON.stringify(t))return 0;
+ await lancRecentes();const ops={};let n=0;
+ for(let i=1;i<=Math.max(antes?.n||0,t?.n||0);i++){
+  const k=idParcela(id,i),l=S.lanc[k];
+  if(!t||i>t.n){if(l&&!l.pago)ops[k]=null;continue}
+  if(l?.pago||(!l&&antes&&i<=antes.n))continue; /* recebida, ou apagada à mão */
+  const jaPago=l&&antes?Math.max(0,r2(antes.v-num(l.valor))):0,falta=r2(t.v-jaPago),data=mesDia(t.p,i-1);
+  if(falta<=0){if(l)ops[k]=null;continue}
+  ops[k]=lancLimpo({desc:`${t.num} · mensalidade ${i}/${t.n}`,valor:paraCentavos(falta),data,venc:data,cliente:t.cli,cat:'Serviço'});n++;
+ }
+ await gravarLancs(ops);return n;
+}
+/* recibo de uma mensalidade dá baixa na parcela, sem lançar o mesmo dinheiro duas vezes */
+async function baixaParcela(d){
+ if(d.tipo!=='rec'||d.modal!=='mensal'||!d.ctrId)return false;
+ await lancRecentes();
+ const k=idParcela(d.ctrId,Math.round(num(d.parcela))||1),p=S.lanc[k],v=r2(num(d.valorRec));if(!p)return false;
+ if(S.lanc[d.id])return true; /* pagamento parcial já registrado por este recibo */
+ const meu=p.desc.endsWith(' · '+d.numero),pago={...p,valor:paraCentavos(v),data:d.data,pago:true,desc:p.desc+(meu?'':' · '+d.numero)};
+ if(p.pago){if(meu)await gravar('lanc',k,lancLimpo(pago));return true}
+ if(v>=r2(num(p.valor)))await gravar('lanc',k,lancLimpo(pago));
+ else await gravarLancs({[d.id]:lancLimpo(pago),[k]:{...p,valor:paraCentavos(r2(num(p.valor)-v))}});
+ return true;
+}
 
 /* fotos do relatório: cada uma é guardada à parte, para não encher a lista de documentos */
 const FOTOS={};
