@@ -1,11 +1,14 @@
 'use strict';
 /* Apresentação comercial e cases de serviços realizados */
 const APR={
- texto:'Somos a Claython Robert, empresa de Manaus dedicada à prestação de serviços e ao fornecimento de insumos. Apresentamos abaixo como podemos atender a sua necessidade e alguns trabalhos já realizados.',
+ texto:'Serviços e insumos em Manaus, com orçamento combinado antes de começar.',
+ problema:['Orçamento de boca: o valor muda no meio do caminho','Prazo sem registro: ninguém sabe quando termina','Material errado ou em falta: o serviço para','Sem papel assinado: fica difícil cobrar a garantia'].join('\n'),
+ etapas:['Visita: entendemos o que você precisa','Orçamento: valores e prazo por escrito','Execução: serviço feito conforme o combinado','Entrega: conferência, recibo e garantia'].join('\n'),
  servicos:['Prestação de serviços sob medida','Fornecimento de insumos e materiais','Manutenção e reparos','Instalação e montagem','Atendimento a residências e empresas'].join('\n'),
  dif:['Orçamento detalhado antes de começar','Prazo e condições combinados por escrito','Garantia sobre o serviço entregue','Contrato e recibo em cada atendimento'].join('\n')
 };
-const aprPadrao=()=>({aprServico:'',aprTexto:S.pref?.aprTexto||APR.texto,aprServicos:S.pref?.aprServicos||APR.servicos,aprDif:S.pref?.aprDif||APR.dif,aprCases:[]});
+const APR_K=['aprTexto','aprProblema','aprEtapas','aprServicos','aprDif'];
+const aprPadrao=()=>({aprServico:'',aprValor:'',aprCases:[],...Object.fromEntries(APR_K.map(k=>[k,S.pref?.[k]||APR[k.slice(3,4).toLowerCase()+k.slice(4)]]))});
 const fotoOk=f=>typeof f==='string'&&f.startsWith('data:image/jpeg;base64,')&&f.length<=95000;
 const fotosDe=c=>(Array.isArray(c?.fotos)?c.fotos:[]).filter(fotoOk).slice(0,2);
 const casesOrdem=()=>Object.entries(S.cases).sort((a,b)=>(b[1].criado||0)-(a[1].criado||0));
@@ -14,24 +17,8 @@ const linhas=t=>String(t||'').split('\n').map(l=>l.trim()).filter(Boolean);
 function telaApr(){
  const area=(k,rot,n)=>`<label>${rot}<textarea data-k="${k}" rows="${n}">${esc(D[k])}</textarea></label>`;
  const todos=casesOrdem();
- return`<div class="card"><h2>Apresentação</h2>${campo('aprServico','Serviço que você quer vender','placeholder="ex.: Manutenção de ar-condicionado"')}${area('aprTexto','Texto de abertura',5)}${area('aprServicos','O que fazemos (um item por linha)',6)}${area('aprDif','Diferenciais (um item por linha)',5)}<button class="o" data-a="aprPadrao">Salvar textos como padrão</button></div>
+ return`<div class="card"><h2>Apresentação</h2>${campo('aprServico','Serviço que você quer vender','placeholder="ex.: Manutenção de ar-condicionado"')}${area('aprTexto','Frase da capa',2)}${area('aprProblema','O problema do cliente (um por linha, Título: explicação)',5)}${area('aprEtapas','Como resolvemos (até 4 linhas, Etapa: explicação)',5)}${area('aprServicos','O que fazemos (um item por linha)',6)}${area('aprDif','Diferenciais (um item por linha)',5)}${campo('aprValor','Investimento (opcional)','placeholder="ex.: R$ 1.500,00"')}<button class="o" data-a="aprPadrao">Salvar textos como padrão</button></div>
  <div class="card"><h2>Cases de serviços</h2><p class="mu">Marque os trabalhos que entram nesta apresentação.</p>${todos.length?todos.map(([id,c])=>`<div class="lst"><label class="chk case"><input type="checkbox" data-case="${esc(id)}"${D.aprCases.includes(id)?' checked':''}>${fotosDe(c)[0]?`<img src="${esc(fotosDe(c)[0])}" alt="">`:''}<span><b>${esc(c.titulo)}</b></span></label><div class="row"><button class="o" data-a="caseEditar" data-v="${esc(id)}">Editar</button><button class="o del" data-a="excluir" data-col="cases" data-v="${esc(id)}">Excluir</button></div></div>`).join(''):'<p class="mu">Nenhum case cadastrado ainda.</p>'}<button class="b sel-cli" data-a="caseNovo">Novo case com fotos</button></div>`;
-}
-
-function blocosApr(d){
- const E=S.empresa,B=[],H=t=>B.push(['h',t]),P=t=>B.push(['p',t]);
- B.push(['title','APRESENTAÇÃO COMERCIAL']);
- if(d.aprServico.trim())B.push(['sub',d.aprServico.trim()]);else B.push(['sub','Serviços e insumos']);
- if(!d.semCliente&&d.clienteNome.trim())P('Preparada para '+d.clienteNome.trim()+'.');
- if(d.aprTexto.trim())P(d.aprTexto.trim());
- const lista=(t,x)=>{const l=linhas(x);if(!l.length)return;H(t);P(l.map(i=>'•  '+i).join('\n'))};
- lista('O QUE FAZEMOS',d.aprServicos);lista('POR QUE CONTRATAR',d.aprDif);
- const cs=d.aprCases.map(id=>[id,S.cases[id]]).filter(x=>x[1]);
- cs.forEach(([id,c],i)=>B.push(['case',{id,titulo:c.titulo,texto:c.texto||'',fotos:fotosDe(c),primeiro:!i}]));
- H('VAMOS CONVERSAR');
- P([E.resp||E.fantasia,E.fone&&'WhatsApp '+E.fone,E.email,E.cidade].filter(Boolean).join('\n'));
- P(`${E.cidade}, ${dtExt(d.data)}.`);
- return B;
 }
 
 /* reduz a foto até caber no limite de armazenamento */

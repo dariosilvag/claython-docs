@@ -1,6 +1,7 @@
 'use strict';
 /* Ícones vetoriais e acabamento da interface */
 const ICO={
+ fin:'M3 6h18v12H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 12h.01M17.5 12h.01',
  doc:'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6',
  hist:'M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8M12 8v4.5l3 2',
  cli:'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.3M18 14.8c2.2.6 3.5 2.3 3.5 5.2',
@@ -21,7 +22,7 @@ const ICO={
  lista:'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'
 };
 const ico=(n,t=18)=>`<svg class="ic" viewBox="0 0 24 24" width="${t}" height="${t}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICO[n]}"/></svg>`;
-const ICO_H2={'Apresentação':'doc','Cases de serviços':'posts','Novo case':'mais','Editar case':'caneta','Cliente':'cli','Assinatura':'caneta','Assinatura padrão':'caneta','Recibo':'dinheiro','Serviços e insumos':'itens','Condições':'lista','Clientes':'cli','Novo cliente':'mais','Editar cliente':'caneta','Novo item do catálogo':'mais','Catálogo':'itens','Histórico':'hist','Tipo de publicação':'lista','Foto':'posts','Arte':'brilho','Legenda':'doc','Aparência':'brilho','Padrões dos documentos':'cfg','Empresa e assinatura':'emp','Cópia de segurança':'salvar','Dados da empresa':'emp'};
+const ICO_H2={'Financeiro':'dinheiro','Novo lançamento':'mais','Em aberto':'hist','Movimento do mês':'lista','Apresentação':'doc','Cases de serviços':'posts','Novo case':'mais','Editar case':'caneta','Cliente':'cli','Assinatura':'caneta','Assinatura padrão':'caneta','Recibo':'dinheiro','Serviços e insumos':'itens','Condições':'lista','Clientes':'cli','Novo cliente':'mais','Editar cliente':'caneta','Novo item do catálogo':'mais','Catálogo':'itens','Histórico':'hist','Tipo de publicação':'lista','Foto':'posts','Arte':'brilho','Legenda':'doc','Aparência':'brilho','Padrões dos documentos':'cfg','Empresa e assinatura':'emp','Cópia de segurança':'salvar','Dados da empresa':'emp'};
 const ICO_B={pdf:'pdf',salvar:'salvar',ver:'ver',addItem:'mais',addCat:'mais',limpar:'doc',excluir:'lixo',delAssin:'lixo',salvarPad:'salvar',derivar:'trocar',baixar:'pdf',copiar:'copiar',outra:'trocar',refaz:'trocar',ia:'brilho',tirar:'lixo',cliHub:'cli',catHub:'itens',cliSalvar:'salvar',cliEditar:'caneta',salvarPref:'salvar',salvarEmp:'salvar',exportar:'pdf'};
 function enfeitar(){
  document.querySelectorAll('#app h2').forEach(h=>{const n=ICO_H2[h.textContent.trim()]||'doc';if(!h.querySelector('svg'))h.insertAdjacentHTML('afterbegin',ico(n,17))});

@@ -50,7 +50,8 @@ const PASSOS=[
  ['cli','Clientes','Cadastre cada cliente uma vez. No documento, toque em Selecionar cliente cadastrado.'],
  ['itens','Catálogo','Guarde os serviços e insumos com preço. No documento, toque em Escolher do catálogo.'],
  ['pdf','Documentos','Na aba Documento, escolha Orçamento, Contrato ou Recibo, preencha, veja a prévia e gere o PDF.'],
- ['ver','Apresentação comercial','Na aba Documento, toque em Apresentação. Ajuste os textos, cadastre cases com até 2 fotos e marque os que combinam com o serviço que vai vender.'],
+ ['fin','Financeiro','Lance entradas e despesas, veja o saldo do mês e o que falta receber, com botão para cobrar no WhatsApp.'],
+ ['ver','Apresentação comercial','Na aba Documento, toque em Apresentação para gerar os slides. Ajuste os textos, cadastre cases com até 2 fotos e marque os que combinam com o serviço que vai vender.'],
  ['posts','Posts','Envie a foto de um serviço e baixe a arte pronta, com legenda para as redes sociais.'],
  ['hist','Histórico','Tudo o que você salva fica aqui para abrir de novo. Um orçamento vira contrato ou recibo.'],
  ['cfg','Configurações','No botão de engrenagem ficam a aparência, os padrões dos documentos e a cópia de segurança. Baixe o backup de vez em quando.']
