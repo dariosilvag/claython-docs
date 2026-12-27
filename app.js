@@ -179,8 +179,8 @@ function pdf(B){
   else if(k==='sub'){y-=1;fonte(11,'italic',MUDO);p.text(limpa(a),105,y,{align:'center'});y+=3.5;risco(96,114,y,OURO,.4);y+=8}
   else if(k==='h'){cabe(20);y+=2.5;fonte(10,'bold',AZUL);const m=a.match(/^(CLÁUSULA \S+) — (.*)$/);if(m){p.text(m[1],L,y);const x=L+larg(m[1],10)+3;fonte(10,'bold',NAVY);p.text(m[2],x,y)}else p.text(limpa(a).toUpperCase(),L,y);y+=5.5}
   else if(k==='p'){par(a);y+=2}
-  else if(k==='kv'){a.forEach(([rot,val],i)=>{const ls=quebra(val,W-37,10.5,'normal'),h=ls.length*4.6+3;cabe(h);
-    p.setFillColor(...CREME);p.rect(L,y-4,33,h,'F');fonte(8,'bold',AZUL);p.text(limpa(rot).toUpperCase(),L+2.5,y);
+  else if(k==='kv'){a.forEach(([rot,val],i)=>{const ls=quebra(val,W-37,10.5,'normal'),lr=quebra(String(rot).toUpperCase(),29,8,'bold'),h=Math.max(ls.length*4.6,lr.length*3.6)+3;cabe(h);
+    p.setFillColor(...CREME);p.rect(L,y-4,33,h,'F');fonte(8,'bold',AZUL);lr.forEach((l,n)=>p.text(l,L+2.5,y+n*3.6));
     fonte(10.5);ls.forEach((l,n)=>p.text(l,L+36,y+n*4.6));if(!i)risco(L,R,y-4,LINHA,.2);risco(L,R,y-4+h,LINHA,.2);y+=h});y+=3}
   else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=11}
   else if(k==='t'){cabe(18);cabTab();a.forEach(r=>{const d=quebra(r[1],88,10.5,'normal'),q=quebra(r[2],22,10.5,'normal'),h=Math.max(d.length,q.length)*4.5+2.2;if(y+h>FIM){nova();cabTab()}
@@ -267,7 +267,7 @@ const campo=(k,rot,extra='',v=D[k])=>`<label>${rot}<input data-k="${k}" value="$
 const itemHtml=(i,n)=>`<div class="item" data-n="${n}"><div class="g2"><label>Tipo<select data-i="cat"><option value="servico"${i.cat==='servico'?' selected':''}>Serviço</option><option value="insumo"${i.cat==='insumo'?' selected':''}>Insumo</option></select></label><label>Unidade<input data-i="un" value="${esc(i.un)}"></label></div><label>Descrição<input data-i="desc" list="dlItens" value="${esc(i.desc)}"></label><div class="g3"><label>Qtd<input data-i="qtd" inputmode="decimal" value="${esc(i.qtd)}"></label><label>Valor unit. (R$)<input data-i="valor" inputmode="decimal" value="${esc(i.valor)}"></label><label>&nbsp;<button class="o del" data-a="rmItem" style="display:block;width:100%;margin-top:3px">Remover</button></label></div></div>`;
 function telaDoc(){
  const r=D.tipo==='rec',c=D.tipo==='ctr',ap=D.tipo==='apr',rl=D.tipo==='rel',men=D.modal==='mensal';
- return`<div class="duas"><div><div class="card"><div class="row">${Object.entries(TIPOS).map(([k,v])=>`<button class="${D.tipo===k?'b':'o'}" data-a="tipo" data-v="${k}">${v[1]}</button>`).join('')}<button class="o" data-a="limpar">Novo em branco</button></div><p class="mu">${D.numero?'Editando '+esc(D.numero):'Número gerado ao salvar'}</p><div class="g2">${campo('data',rl?'Data de execução':'Data','type="date"')}${D.tipo==='orc'?campo('validade','Validade (dias)','inputmode="numeric"'):''}</div>${ap||rl?'':telaModal()}</div>
+ return`<div class="duas"><div><div class="card"><div class="tipos" role="group" aria-label="Tipo de documento">${Object.entries(TIPOS).map(([k,v])=>`<button class="${D.tipo===k?'b':'o'}" data-a="tipo" data-v="${k}" aria-pressed="${D.tipo===k}">${v[1]}</button>`).join('')}</div><button class="o limpa" data-a="limpar">Limpar seleção</button><p class="mu">${D.numero?'Editando '+esc(D.numero):'Número gerado ao salvar'}</p><div class="g2">${campo('data',rl?'Data de execução':'Data','type="date"')}${D.tipo==='orc'?campo('validade','Validade (dias)','inputmode="numeric"'):''}</div>${ap||rl?'':telaModal()}</div>
  <div class="card"><h2>Cliente</h2>${marca('semCliente','Sem cliente (deixar linhas para preencher à mão)')}${D.semCliente?'':`<button class="b sel-cli" data-a="cliHub">Selecionar cliente cadastrado</button>${campo('clienteNome','Nome / razão social','list="dlCli"')}<div class="g2">${campo('clienteDoc','CPF / CNPJ')}${campo('clienteFone','Telefone','inputmode="tel"')}</div>${r?'':campo('clienteEnd','Endereço')+campo('clienteEmail','E-mail','type="email"')}`}</div>
  ${ap?'':`<div class="card"><h2>Assinatura</h2>${S.assinatura?marca('semAssin','Sair sem a assinatura padrão'):'<p class="mu">Nenhuma assinatura cadastrada.</p><button class="o" data-a="aba" data-v="emp">Cadastrar assinatura</button>'}</div>`}</div><div>
  ${ap?telaApr():rl?telaRel():r?`<div class="card"><h2>Recibo</h2>${campo('valorRec','Valor recebido (R$)','inputmode="decimal"')}${campo('refRec','Referente a')}${campo('forma','Forma de pagamento')}</div>`:
@@ -368,6 +368,7 @@ document.addEventListener('click',async e=>{
   else if(a==='addItem'){D.itens.push(novoItem());render()}
   else if(a==='rmItem'){D.itens.splice(b.closest('.item').dataset.n,1);if(!D.itens.length)D.itens.push(novoItem());lsSet(DR,D);render()}
   else if(a==='salvar'){if(await salvarDoc()){render();msg(D.numero+' salvo.'+avisoParcelas())}}
+  else if(acaoRel(a,v)){}
   else if(a==='modal'){D.modal=v;lsSet(DR,D);render()}
   else if(a==='addCl'){D.clausulas.push({t:'',x:''});lsSet(DR,D);render()}
   else if(a==='rmCl'){D.clausulas.splice(+v,1);lsSet(DR,D);render()}

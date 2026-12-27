@@ -4,16 +4,20 @@ const REL={
  relTestes:'Após a conclusão dos serviços, foram verificados os componentes e o funcionamento do equipamento.',
  relEntrega:'Por meio deste relatório, registramos a conclusão dos serviços descritos, entregues ao cliente.'
 };
-const extrasPadrao=()=>({modal:'avulso',status:'',ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',...REL});
-const EXTRA_TXT=['ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relTestes','relEntrega','local','garantia','valorRec','forma'];
+const extrasPadrao=()=>({modal:'avulso',status:'',relTipo:'Manutenção corretiva',relProblema:'',relSituacao:'Funcionando normalmente',relMed:[],ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',...REL});
+const EXTRA_TXT=['relTipo','relProblema','relSituacao','ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relTestes','relEntrega','local','garantia','valorRec','forma'];
 function normalizaExtras(d){
  for(const k of EXTRA_TXT)d[k]=String(d[k]??'');
  if(d.modal!=='mensal')d.modal='avulso';
  if(!['enviado','aprovado','recusado'].includes(d.status))d.status='';
  d.clausulas=Array.isArray(d.clausulas)?d.clausulas.map(c=>({t:String(c?.t??''),x:String(c?.x??'')})):[];
- d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,leg:String(f.leg??'')})).slice(0,8):[];
+ d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:String(f.leg??'')})).slice(0,12):[];
+ d.relMed=Array.isArray(d.relMed)?d.relMed.map(m=>({o:String(m?.o??''),a:String(m?.a??''),d:String(m?.d??'')})):[];
+ /* medições digitadas no formato antigo "Item: valor" */
+ if(d.relMedicoes){d.relMed.push(...linhas(d.relMedicoes).map(parte).map(([o,v])=>({o,a:'',d:v})));d.relMedicoes=''}
  return d;
 }
+const FASES={antes:'Antes',durante:'Durante',depois:'Depois'};
 const nMeses=d=>Math.min(120,Math.max(1,Math.round(num(d.meses))||12));
 const diaV=d=>Math.min(28,Math.max(1,Math.round(num(d.diaVenc))||10));
 const mensal=d=>d.modal==='mensal'&&['orc','ctr','rec'].includes(d.tipo);
@@ -59,11 +63,11 @@ async function carregaFotosRel(d){
   try{const x=db?await db.doc('fotos/'+f.id).get():null,img=x?.exists&&x.data().img;if(fotoOk(img))FOTOS[f.id]=img}catch{}}
  return d.fotos.every(f=>FOTOS[f.id]);
 }
-async function addFotosRel(arqs){
+async function addFotosRel(arqs,fase){
  const d=D;
  for(const a of arqs){
-  if(d.fotos.length>=8){msg('O relatório leva até 8 fotos.');break}
-  try{const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;d.fotos.push({id,leg:''})}
+  if(d.fotos.length>=12){msg('O relatório leva até 12 fotos.');break}
+  try{const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;d.fotos.push({id,fase,leg:''})}
   catch{msg('Não consegui adicionar uma das fotos.')}
  }
  if(D===d){lsSet(DR,D);render()}
@@ -75,16 +79,20 @@ function blocosRel(d,assin){
  const cliente=d.semCliente?'':d.clienteNome;
  B.push(['title','RELATÓRIO DE ENTREGA DE SERVIÇO'],['sub',`Nº ${d.numero||'(gerado ao salvar)'}  ·  ${d.relTitulo.trim()}`]);
  H('Identificação');
- B.push(['kv',[['Cliente',cliente],['Local',d.local],['Serviço',d.relTitulo],['Execução',dt(d.data)],['Referência',d.relRef],['Responsável',d.relResp]].filter(x=>d.semCliente?!['Referência'].includes(x[0])||x[1]:x[1])]);
+ B.push(['kv',[['Cliente',cliente],['Local',d.local],['Serviço',d.relTitulo],['Tipo',d.relTipo],['Execução',dt(d.data)],['Referência',d.relRef],['Responsável',d.relResp]].filter(x=>x[1]||(d.semCliente&&x[0]!=='Referência'))]);
+ if(d.relProblema.trim()){H('Situação encontrada');P(d.relProblema.trim())}
  H('Serviços executados');P(linhas(d.relServicos).map((l,i)=>`${i+1}. ${l.replace(/^\d+[.)]\s*/,'')}`).join('\n'));
  if(linhas(d.relMateriais).length){H('Materiais e peças substituídos');P(linhas(d.relMateriais).map(l=>'• '+l).join('\n'))}
- const med=linhas(d.relMedicoes).map(parte);
- if(d.relTestes.trim()||med.length){H('Testes e verificações');if(d.relTestes.trim())P(d.relTestes.trim());if(med.length)B.push(['kv',med])}
+ const med=d.relMed.filter(m=>m.o.trim()&&(m.a.trim()||m.d.trim()));
+ if(d.relTestes.trim()||med.length){H('Testes e verificações');if(d.relTestes.trim())P(d.relTestes.trim());if(med.length)B.push(['kv',med.map(m=>[m.o.trim(),m.a.trim()&&m.d.trim()?`Antes: ${m.a.trim()}   |   Depois: ${m.d.trim()}`:m.a.trim()?'Antes: '+m.a.trim():m.d.trim()])])}
  if(linhas(d.relRecom).length){H('Recomendações');P(linhas(d.relRecom).map(l=>'• '+l).join('\n'))}
  if(num(d.garantia)){H('Garantia');P(`Garantia de ${num(d.garantia)} dias sobre os serviços executados, contados da entrega, sem prejuízo da garantia legal. Não cobre mau uso, acidentes ou intervenção de terceiros.`)}
- H('Entrega do serviço');P(d.relEntrega.trim()||REL.relEntrega);P(`${E.cidade}, ${dtExt(d.data)}.`);
- const fs=d.fotos.filter(f=>FOTOS[f.id]).map(f=>[FOTOS[f.id],f.leg,f.id]);
- if(fs.length)B.push(['fotos',fs,`${++n}. Registro fotográfico`]);
+ H('Entrega do serviço');if(d.relSituacao)P('Situação do equipamento ou serviço na entrega: '+d.relSituacao.toLowerCase()+'.');P(d.relEntrega.trim()||REL.relEntrega);P(`${E.cidade}, ${dtExt(d.data)}.`);
+ let nf=0,titulo=`${++n}. Registro fotográfico`;
+ for(const[k,rot]of Object.entries(FASES)){
+  const fs=d.fotos.filter(f=>f.fase===k&&FOTOS[f.id]).map(f=>[FOTOS[f.id],`Foto ${++nf} (${rot.toLowerCase()})${f.leg.trim()?': '+f.leg.trim():''}`,f.id]);
+  if(fs.length){B.push(['fotos',fs,`${titulo?titulo+' · ':''}${rot}`]);titulo=''}
+ }
  B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin],['sig',cliente||'CLIENTE','Recebi o serviço — data: ___/___/_____']);
  return B;
 }
@@ -93,14 +101,46 @@ function blocosRel(d,assin){
 const areaD=(k,rot,n,ph='')=>`<label>${rot}<textarea data-k="${k}" rows="${n}" placeholder="${ph}">${esc(D[k])}</textarea></label>`;
 const telaModal=()=>`<div class="modal row" role="group" aria-label="Modalidade">${[['avulso','Serviço avulso'],['mensal','Mensal (assinatura)']].map(([v,r])=>`<button class="${D.modal===v?'b':'o'}" data-a="modal" data-v="${v}">${r}</button>`).join('')}</div>${D.modal==='mensal'?`<div class="g2">${D.tipo==='rec'?campo('parcela','Mensalidade nº','inputmode="numeric"'):campo('diaVenc','Dia do vencimento (1 a 28)','inputmode="numeric"')}${campo('meses','Duração (meses)','inputmode="numeric"')}</div>${D.tipo==='rec'?'':'<p class="mu">Os valores dos itens abaixo são cobrados a cada mês.</p>'}`:''}`;
 const telaClausulas=()=>`<div class="card"><h2>Cláusulas adicionais</h2><p class="mu">Entram no contrato antes do foro, já numeradas.</p>${D.clausulas.map((c,i)=>`<div class="item"><label>Título<input data-cl="${i}" data-f="t" value="${esc(c.t)}" placeholder="ex.: Confidencialidade"></label><label>Texto<textarea data-cl="${i}" data-f="x" rows="4">${esc(c.x)}</textarea></label><button class="o del" data-a="rmCl" data-v="${i}">Remover cláusula</button></div>`).join('')}<div class="row" style="margin-top:8px"><button class="o" data-a="addCl">+ Cláusula</button></div></div>`;
+const TIPOS_SERV=['Manutenção corretiva','Manutenção preventiva','Instalação','Reforma ou adequação','Fornecimento de materiais'];
+const SITUACOES=['Funcionando normalmente','Funcionando com ressalvas','Aguardando peça','Serviço concluído'];
+const RAPIDOS=['Higienização geral','Inspeção dos componentes','Verificação das conexões elétricas','Substituição de peças','Testes de funcionamento'];
+const escolha=(k,rot,ops)=>`<label>${rot}<select data-k="${k}">${[...new Set([...ops,D[k]].filter(Boolean))].map(o=>`<option${D[k]===o?' selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+/* lista de um item por linha: cada item no seu campo */
+const listaRel=(k,ph,mais)=>`<div class="linhas">${(D[k]?D[k].split('\n'):['']).map((v,i)=>`<div class="linha"><input data-lin="${k}" value="${esc(v)}" placeholder="${ph}" aria-label="${ph} ${i+1}"><button class="o del" data-a="rmLin" data-v="${k}:${i}" aria-label="Remover item ${i+1}">×</button></div>`).join('')}</div><button class="o" data-a="addLin" data-v="${k}">${mais}</button>`;
 function telaRel(){
- return`<div class="card"><h2>Serviço entregue</h2>${campo('relTitulo','Serviço','placeholder="ex.: Manutenção corretiva da câmara frigorífica"')}${campo('local','Local')}<div class="g2">${campo('relRef','Referência (orçamento ou contrato)')}${campo('relResp','Responsável técnico')}</div>${areaD('relServicos','Serviços executados (um por linha)',7,'Higienização geral do equipamento')}${areaD('relMateriais','Materiais e peças substituídos (um por linha)',3,'Resistência de degelo, 2 unidades')}</div>
- <div class="card"><h2>Testes e entrega</h2>${areaD('relTestes','Testes e verificações',3)}${areaD('relMedicoes','Medições (uma por linha, Item: valor)',3,'Corrente do compressor: 8,8 A')}${areaD('relRecom','Recomendações ao cliente (uma por linha)',3,'Fazer limpeza preventiva a cada 3 meses')}${campo('garantia','Garantia (dias)','inputmode="numeric"')}${areaD('relEntrega','Texto de entrega',3)}</div>
- <div class="card"><h2>Registro fotográfico</h2><div class="fotos">${D.fotos.map((f,i)=>`<figure>${FOTOS[f.id]?`<img src="${FOTOS[f.id]}" alt="Foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}<input data-leg="${i}" value="${esc(f.leg)}" placeholder="Legenda: antes, depois…" aria-label="Legenda da foto ${i+1}"><button class="o del" data-a="rmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div><label>Adicionar fotos (até 8)<input type="file" id="relFotos" accept="image/*" multiple></label></div>`;
+ const base=Object.entries(S.documentos).filter(([,x])=>(x.tipo==='orc'||x.tipo==='ctr')&&x.numero).sort((a,b)=>b[1].numero.localeCompare(a[1].numero));
+ const fotosDaFase=k=>D.fotos.map((f,i)=>[f,i]).filter(([f])=>f.fase===k);
+ return`<div class="card"><h2>1. O serviço</h2>${base.length?`<label>Puxar de um orçamento ou contrato salvo<select id="relBase"><option value="">Escolher…</option>${base.map(([id,x])=>`<option value="${esc(id)}">${esc(x.numero+' · '+(x.clienteNome||'sem cliente'))}</option>`).join('')}</select></label>`:''}${campo('relTitulo','Qual foi o serviço','placeholder="ex.: Manutenção da câmara frigorífica"')}${escolha('relTipo','Tipo de serviço',TIPOS_SERV)}${campo('local','Local','placeholder="ex.: Cozinha do hospital"')}<div class="g2">${campo('relRef','Referência')}${campo('relResp','Responsável técnico')}</div>${areaD('relProblema','O que foi encontrado ou relatado pelo cliente',3,'ex.: A câmara não estava atingindo a temperatura')}</div>
+ <div class="card"><h2>2. O que foi feito</h2><p class="mu">Toque para adicionar ou escreva abaixo.</p><div class="chips">${RAPIDOS.map(r=>`<button class="o" data-a="chip" data-v="${r}">+ ${r}</button>`).join('')}</div>${listaRel('relServicos','Serviço executado','+ Outro serviço')}<h3>Peças e materiais trocados</h3>${listaRel('relMateriais','ex.: Resistência de degelo, 2 un','+ Outra peça')}</div>
+ <div class="card"><h2>3. Fotos</h2><p class="mu">Coloque cada foto no grupo certo e diga o que ela mostra.</p>${Object.entries(FASES).map(([k,rot])=>`<div class="fase"><h3>${rot}</h3><div class="fotos">${fotosDaFase(k).map(([f,i])=>`<figure>${FOTOS[f.id]?`<img src="${FOTOS[f.id]}" alt="${rot}: foto ${i+1}">`:'<p class="mu">Carregando foto…</p>'}<input data-leg="${i}" value="${esc(f.leg)}" placeholder="O que a foto mostra" aria-label="Descrição da foto ${i+1}"><select data-fase="${i}" aria-label="Momento da foto ${i+1}">${Object.entries(FASES).map(([v,r])=>`<option value="${v}"${f.fase===v?' selected':''}>${r}</option>`).join('')}</select><button class="o del" data-a="rmFoto" data-v="${i}">Tirar foto</button></figure>`).join('')}</div><label class="o envia">+ Foto de ${rot.toLowerCase()}<input type="file" data-up="${k}" accept="image/*" multiple></label></div>`).join('')}</div>
+ <div class="card"><h2>4. Testes e medições</h2>${areaD('relTestes','O que foi testado',3)}<h3>Medições</h3>${D.relMed.map((m,i)=>`<div class="item"><label>O que foi medido<input data-med="${i}" data-f="o" value="${esc(m.o)}" placeholder="ex.: Corrente do compressor"></label><div class="g2"><label>Antes<input data-med="${i}" data-f="a" value="${esc(m.a)}"></label><label>Depois<input data-med="${i}" data-f="d" value="${esc(m.d)}" placeholder="ex.: 8,8 A"></label></div><button class="o del" data-a="rmMed" data-v="${i}">Remover medição</button></div>`).join('')}<button class="o" data-a="addMed">+ Medição</button></div>
+ <div class="card"><h2>5. Entrega</h2>${escolha('relSituacao','Como ficou na entrega',SITUACOES)}<h3>Recomendações ao cliente</h3>${listaRel('relRecom','ex.: Limpeza preventiva a cada 3 meses','+ Outra recomendação')}${campo('garantia','Garantia (dias)','inputmode="numeric"')}${areaD('relEntrega','Texto de entrega',3)}</div>`;
+}
+const linhasDe=k=>D[k]?D[k].split('\n'):[''];
+function acaoRel(a,v){
+ if(a==='addLin'){D[v]=[...linhasDe(v),''].join('\n')}
+ else if(a==='rmLin'){const[k,i]=v.split(':'),l=linhasDe(k);l.splice(+i,1);D[k]=l.join('\n')}
+ else if(a==='chip'){if(!linhasDe('relServicos').includes(v))D.relServicos=[...linhasDe('relServicos').filter(x=>x.trim()),v].join('\n')}
+ else if(a==='addMed')D.relMed.push({o:'',a:'',d:''});
+ else if(a==='rmMed')D.relMed.splice(+v,1);
+ else return false;
+ lsSet(DR,D);render();
+ if(a==='addLin')[...document.querySelectorAll(`[data-lin="${v}"]`)].at(-1)?.focus();
+ return true;
+}
+/* preenche o relatório com o que já está no orçamento ou contrato */
+function puxaBase(id){
+ const x=S.documentos[id];if(!x)return;
+ const its=cat=>usados(x).filter(i=>i.cat===cat).map(i=>i.desc.trim()).join('\n');
+ Object.assign(D,{clienteNome:x.clienteNome,clienteDoc:x.clienteDoc,clienteEnd:x.clienteEnd,clienteFone:x.clienteFone,clienteEmail:x.clienteEmail,semCliente:x.semCliente,relRef:x.numero,relServicos:its('servico'),relMateriais:its('insumo'),local:x.local||D.local,relTitulo:D.relTitulo||its('servico').split('\n')[0]});
+ lsSet(DR,D);render();
 }
 document.addEventListener('input',e=>{const t=e.target.dataset;
- if(t.cl!==undefined)D.clausulas[t.cl][t.f]=e.target.value;else if(t.leg!==undefined)D.fotos[t.leg].leg=e.target.value;else return;lsSet(DR,D)});
-document.addEventListener('change',e=>{if(e.target.id==='relFotos'){const a=[...e.target.files];e.target.value='';addFotosRel(a)}});
+ if(t.cl!==undefined)D.clausulas[t.cl][t.f]=e.target.value;else if(t.med!==undefined)D.relMed[t.med][t.f]=e.target.value;else if(t.lin!==undefined)D[t.lin]=[...document.querySelectorAll(`[data-lin="${t.lin}"]`)].map(x=>x.value).join('\n');else if(t.leg!==undefined)D.fotos[t.leg].leg=e.target.value;else return;lsSet(DR,D)});
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.dataset.up){const a=[...t.files];t.value='';addFotosRel(a,t.dataset.up)}
+ else if(t.dataset.fase!==undefined){D.fotos[t.dataset.fase].fase=t.value;lsSet(DR,D);render()}
+ else if(t.id==='relBase'&&t.value)puxaBase(t.value)});
 
 /* ---------- Word e PowerPoint ---------- */
 const libs={};
