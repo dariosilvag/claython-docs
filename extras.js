@@ -5,7 +5,7 @@ const REL={
  relEntrega:'Por meio deste relatório, registramos a conclusão dos serviços descritos, entregues ao cliente.'
 };
 const extrasPadrao=()=>({modal:'avulso',status:'',relTipo:'Manutenção corretiva',relProblema:'',relSituacao:'Funcionando normalmente',relMed:[],ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',relDiario:'',...REL});
-const EXTRA_TXT=['relTipo','relProblema','relSituacao','ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relDiario','origem','assinCli','assinCliNome','assinCliData','assinCliBase','relTestes','relEntrega','local','garantia','valorRec','forma'];
+const EXTRA_TXT=['relTipo','relProblema','relSituacao','ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relDiario','origem','assinCli','assinCliNome','assinCliDoc','assinCliData','assinCliBase','relTestes','relEntrega','local','garantia','valorRec','forma'];
 function normalizaExtras(d){
  for(const k of EXTRA_TXT)d[k]=String(d[k]??'');
  if(d.modal!=='mensal')d.modal='avulso';
@@ -101,7 +101,7 @@ function blocosRel(d,assin){
  /* uma grade só, duas por linha: a legenda de cada foto já diz o momento */
  let nf=0;const fs=Object.entries(FASES).flatMap(([k,rot])=>d.fotos.filter(f=>f.fase===k&&FOTOS[f.id]).map(f=>[FOTOS[f.id],`Foto ${++nf} (${rot.toLowerCase()})${f.leg.trim()?': '+f.leg.trim():''}`,f.id]));
  if(fs.length)B.push(['fotos',fs,`${++n}. Registro fotográfico`]);
- B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin],assinouRel(d)?['sig',d.assinCliNome,'Recebi o serviço — '+d.assinCliData.replace('Assinado','assinado'),d.assinCli]:['sig',cliente||'CLIENTE','Recebi o serviço — data: ___/___/_____']);
+ B.push(['sig',String(E.resp||E.razao).toUpperCase(),'CNPJ '+E.cnpj,assin],assinouRel(d)?['sig',d.assinCliNome,'Recebi o serviço — '+(d.assinCliDoc?'CPF/RG '+d.assinCliDoc+' — ':'')+d.assinCliData.replace('Assinado','assinado'),d.assinCli]:['sig',cliente||'CLIENTE','Recebi o serviço — data: ___/___/_____']);
  return B;
 }
 

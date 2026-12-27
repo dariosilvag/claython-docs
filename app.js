@@ -171,7 +171,7 @@ function pdf(B){
   cabe(Math.ceil(sigs.length/2)*alt);
   for(let i=0;i<sigs.length;i+=duas?2:1){const base=y+(img&&i===0?18:14);
    sigs.slice(i,i+(duas?2:1)).forEach(([nome,papel,assin],j)=>{const x=duas?(j?R-lw:L):105-lw/2,c=x+lw/2;
-    if(assin){const m=p.getImageProperties(assin),k=Math.min(62/m.width,23/m.height),w=m.width*k,h=m.height*k;p.addImage(assin,'PNG',c-w/2,base-h*.68,w,h,'assin','FAST')}
+    if(assin){const m=p.getImageProperties(assin),k=Math.min(62/m.width,23/m.height),w=m.width*k,h=m.height*k;p.addImage(assin,'PNG',c-w/2,base-h*.68,w,h,'assin'+assin.length+assin.slice(-48),'FAST')}
     risco(x,x+lw,base,TINTA,.25);let yy=base+4.2;
     quebra(nome,lw,10,'bold').forEach(l=>{p.text(l,c,yy,{align:'center'});yy+=4});
     quebra(String(papel).toUpperCase(),lw,7.8,'bold').forEach(l=>{fonte(7.8,'bold',AZUL);p.text(l,c,yy,{align:'center'});yy+=3.4})});

@@ -10,7 +10,7 @@ const limpaServ=s=>({
  local:comoTexto(s?.local),ref:comoTexto(s?.ref),problema:comoTexto(s?.problema),materiais:comoTexto(s?.materiais),
  itens:comoLista(s?.itens).map(i=>({t:comoTexto(i?.t),feito:!!i?.feito,obs:comoTexto(i?.obs)})),
  notas:comoTexto(s?.notas||comoLista(s?.diario).map(x=>x?.txt).filter(Boolean).join('\n')),
- assin:assinOk(s?.assin?.img)?{img:s.assin.img,nome:comoTexto(s.assin.nome),quando:comoTexto(s.assin.quando),base:comoTexto(s.assin.base)}:null,
+ assin:assinOk(s?.assin?.img)?{img:s.assin.img,nome:comoTexto(s.assin.nome),doc:comoTexto(s.assin.doc),quando:comoTexto(s.assin.quando),base:comoTexto(s.assin.base)}:null,
  fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg)})).slice(0,MAX_FOTOS),
  relId:comoTexto(s?.relId),oculto:!!s?.oculto,criado:+s?.criado||Date.now()
 });
@@ -79,8 +79,8 @@ function passoAssinar(s){
  const itens=s.itens.filter(i=>i.feito&&i.t.trim()),falta=totalItens(s)-itens.length;
  const resumo=`<div class="card"><h2>Confira com o contratante</h2><p><b>${esc(s.titulo)}</b></p>${itens.length?`<ul class="feito">${itens.map(i=>`<li>${esc(i.t)}${i.obs.trim()?`<div class="mu">${esc(i.obs)}</div>`:''}</li>`).join('')}</ul>`:'<p class="erro">Nenhum item marcado. Volte e marque o que foi feito.</p>'}${s.materiais.trim()?`<p class="mu">Materiais: ${esc(linhas(s.materiais).join(', '))}</p>`:''}${s.notas.trim()?`<p class="mu">Observações: ${esc(s.notas)}</p>`:''}<p class="mu">${falta?`${falta} item(ns) sem marcar não entram. `:''}${s.fotos.length} foto(s).</p></div>`;
  if(!itens.length)return resumo+'<button class="b grande" data-a="chkPasso" data-v="1">Voltar para marcar</button>';
- if(assinado(s))return resumo+`<div class="card"><h2>Assinado</h2><img class="assin" src="${esc(s.assin.img)}" alt="Assinatura do contratante"><p>${esc(s.assin.nome)}<br><span class="mu">${esc(s.assin.quando)}</span></p><button class="b grande" data-a="chkEnviar" data-v="zap">Enviar pelo WhatsApp</button><button class="o grande" data-a="chkEnviar" data-v="pdf">Baixar PDF</button><button class="o grande" data-a="chkEnviar" data-v="ver">Conferir ou editar o relatório</button><button class="o del grande" data-a="chkReassinar">Refazer assinatura</button></div>`;
- return resumo+`<div class="card"><h2>Assinatura do contratante</h2>${s.assin?'<p class="erro">O checklist mudou depois da assinatura. Peça para assinar de novo.</p>':''}<label>Nome de quem assina<input id="chkQuem" value="${esc(s.clienteNome)}" autocomplete="off"></label><p class="mu">Assine com o dedo no quadro:</p><canvas id="pad" width="900" height="420"></canvas><button class="o" data-a="limparPad">Limpar</button><button class="b grande" data-a="chkAssinar">Assinar e gerar relatório</button><button class="o grande" data-a="chkEnviar" data-v="ver">Gerar sem assinatura</button></div>`;
+ if(assinado(s))return resumo+`<div class="card"><h2>Assinado</h2><img class="assin" src="${esc(s.assin.img)}" alt="Assinatura do contratante"><p>${esc(s.assin.nome)}${s.assin.doc?'<br>CPF/RG: '+esc(s.assin.doc):''}<br><span class="mu">${esc(s.assin.quando)}</span></p><button class="b grande" data-a="chkEnviar" data-v="zap">Enviar pelo WhatsApp</button><button class="o grande" data-a="chkEnviar" data-v="pdf">Baixar PDF</button><button class="o grande" data-a="chkEnviar" data-v="ver">Conferir ou editar o relatório</button><button class="o del grande" data-a="chkReassinar">Refazer assinatura</button></div>`;
+ return resumo+`<div class="card"><h2>Assinatura do contratante</h2>${s.assin?'<p class="erro">O checklist mudou depois da assinatura. Peça para assinar de novo.</p>':''}<label>Nome completo de quem assina<input id="chkQuem" value="${esc(s.assin?.nome||'')}" autocomplete="off" autocapitalize="words"></label><label>CPF ou RG<input id="chkDocQuem" value="${esc(s.assin?.doc||'')}" autocomplete="off"></label><p class="mu">Assine com o dedo no quadro:</p><canvas id="pad" width="900" height="420"></canvas><button class="o" data-a="limparPad">Limpar</button><button class="b grande" data-a="chkAssinar">Assinar e gerar relatório</button><button class="o grande" data-a="chkEnviar" data-v="ver">Gerar sem assinatura</button></div>`;
 }
 function telaServ(k,s){
  return`<button class="o limpa" data-a="chkLista" style="margin:0 0 12px">Voltar para a lista</button>
@@ -96,7 +96,7 @@ async function geraRelatorio(k){
  const linha=t=>t.trim().replace(/\s*\n\s*/g,' '),a=assinado(s)?s.assin:null;
  Object.assign(o,{ed:{},clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo.trim()||itens[0].t,relProblema:s.problema,
   relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,relDiario:s.notas,
-  fotos:structuredClone(s.fotos),origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliData:a?.quando||''});
+  fotos:structuredClone(s.fotos),origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliDoc:a?.doc||'',assinCliData:a?.quando||''});
  o.assinCliBase=a?baseRel(o):'';
  D=o;lsSet(DR,D);
  if(!await carregaFotosRel(o)){msg('Algumas fotos não carregaram. Confira a internet e tente de novo.');return false}
@@ -123,10 +123,11 @@ async function acaoChk(a,v){
  if(!/^chk/.test(a))return false;
  const s=pegaServ(k);if(!s)return true;
  if(a==='chkPasso'){irPasso(+v);if(+v>1){await carregaFotosRel(s);if(chkPasso===2)render()}return true}
- if(a==='chkAssinar'){const c=$('#pad'),nome=$('#chkQuem').value.trim();
-  if(!nome){msg('Escreva o nome de quem está assinando.');return true}
+ if(a==='chkAssinar'){const c=$('#pad'),nome=$('#chkQuem').value.trim().replace(/\s+/g,' '),doc=$('#chkDocQuem').value.trim();
+  if(nome.split(' ').length<2){msg('Escreva o nome completo de quem está assinando.');return true}
+  if(doc.replace(/\D/g,'').length<5){msg('Informe o CPF ou o RG de quem está assinando.');return true}
   const img=c.dataset.sujo?recorta(c,c.width,c.height):'';if(!assinOk(img)){msg('Falta a assinatura no quadro.');return true}
-  s.assin={img,nome,quando:'Assinado em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),base:baseServ(s)};
+  s.assin={img,nome,doc,quando:'Assinado em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),base:baseServ(s)};
   await salvaServ(k);if(await geraRelatorio(k))msg('Assinado. Relatório '+D.numero+' salvo.');render();return true}
  if(a==='chkEnviar'){
   if(!await geraRelatorio(k))return true;
