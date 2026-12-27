@@ -6,19 +6,32 @@ const serif=(g,s,b=700)=>g.font=`${b} ${s}px EBG,serif`,sans=(g,s,b=400)=>g.font
 function texto(g,t,x,y,w,{s=30,b=400,cor=C.tx,fam=sans,linhas:max=3,al='left',lh=1.25}={}){
  let ls;for(;;s-=2){fam(g,s,b);ls=pLinhas(g,t,w);if(s<=16||(ls.length<=max&&ls.every(l=>g.measureText(l).width<=w)))break}
  if(ls.length>max){ls=ls.slice(0,max);ls[max-1]+='…'}
- g.fillStyle=cor;g.textAlign=al;g.textBaseline='alphabetic';ls.forEach(l=>{y+=s*lh;g.fillText(l,x,y-s*.25)});return y;
+ g.fillStyle=cor;g.textAlign=al;g.textBaseline='alphabetic';
+ if(g.ops&&ls.join('').trim())g.ops.push({k:'t',t:ls.length>1&&t.length<=ls.join(' ').length+2?t:ls.join(' '),x:al==='center'?x-w/2:x,y,w:w*1.03,h:ls.length*s*lh+8,s,b,cor,al,serif:fam===serif,lh});
+ const ops=g.ops;g.ops=null;ls.forEach(l=>{y+=s*lh;g.fillText(l,x,y-s*.25)});g.ops=ops;return y;
 }
-const caixa=(g,x,y,w,h,r,cor)=>{g.fillStyle=cor;pRet(g,x,y,w,h,r);g.fill()};
+const caixa=(g,x,y,w,h,r,cor)=>{g.ops?.push({k:'r',x,y,w,h,r,cor});g.fillStyle=cor;pRet(g,x,y,w,h,r);g.fill()};
+const bola=(g,x,y,r,cor)=>{g.ops?.push({k:'e',x:x-r,y:y-r,w:r*2,h:r*2,cor});g.fillStyle=cor;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+/* recorte que preenche a caixa, igual ao desenho */
+function recorteImg(img,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const k=Math.max(w/img.width,h/img.height);c.getContext('2d').drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k);return c.toDataURL('image/jpeg',.88)}
+/* anota textos, barras e imagens soltos para o PowerPoint */
+function anota(g){
+ const{fillRect,fillText,drawImage}=g;g.ops=[];
+ g.fillRect=(x,y,w,h)=>{g.ops?.push(w===SW&&h===SH?{k:'bg',x,y,w,h,cor:g.fillStyle}:{k:'r',x,y,w,h,cor:g.fillStyle});fillRect.call(g,x,y,w,h)};
+ g.fillText=(t,x,y)=>{if(g.ops){const s=+/([\d.]+)px/.exec(g.font)[1],w=g.measureText(t).width*1.2+24,al=g.textAlign==='center'?'center':g.textAlign==='right'?'right':'left';
+   g.ops.push({k:'t',t:String(t),x:al==='center'?x-w/2:al==='right'?x-w:x,y:y-s*(g.textBaseline==='middle'?.6:.92),w,h:s*1.3,s,b:/(^| )(600|700|800|bold) /.test(g.font)?700:400,cor:g.fillStyle,al,serif:g.font.includes('EBG')})}fillText.call(g,t,x,y)};
+ g.drawImage=(img,x,y,w,h)=>{if(g.ops&&img.src)g.ops.push({k:'i',src:img.src,x,y,w,h});drawImage.call(g,img,x,y,w,h)};
+}
 const parte=l=>{const i=l.indexOf(':');return i>0?[l.slice(0,i).trim(),l.slice(i+1).trim()]:[l,'']};
-function foto(g,img,x,y,w,h){g.save();pRet(g,x,y,w,h,20);g.clip();const k=Math.max(w/img.width,h/img.height),dw=img.width*k,dh=img.height*k;g.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);g.restore()}
-function visto(g,x,y){g.fillStyle=C.ac;g.beginPath();g.arc(x,y,22,0,7);g.fill();g.strokeStyle=C.navy;g.lineWidth=5;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(x-10,y);g.lineTo(x-3,y+8);g.lineTo(x+11,y-8);g.stroke()}
+function foto(g,img,x,y,w,h){g.ops?.push({k:'i',src:recorteImg(img,w,h),x,y,w,h});const ops=g.ops;g.ops=null;g.save();pRet(g,x,y,w,h,20);g.clip();const k=Math.max(w/img.width,h/img.height),dw=img.width*k,dh=img.height*k;g.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);g.restore();g.ops=ops}
+function visto(g,x,y){bola(g,x,y,22,C.ac);g.ops?.push({k:'t',t:'\u2713',x:x-20,y:y-17,w:40,h:36,s:28,b:700,cor:C.navy,al:'center'});g.strokeStyle=C.navy;g.lineWidth=5;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(x-10,y);g.lineTo(x-3,y+8);g.lineTo(x+11,y-8);g.stroke()}
 
 async function desenhaSlides(d){
  await Promise.all([pFontes(),carregaFontes()]);
  const E=S.empresa,[clara,escura,emblema]=await Promise.all([carrega(window.MARCA.clara),carrega(window.MARCA.escura),carrega(window.ASSETS.emblema)]);
  const cases=[];for(const id of d.aprCases){const c=S.cases[id];if(c)cases.push({...c,imgs:await Promise.all(fotosDe(c).map(carrega))})}
- const telas=[],links=[],servico=d.aprServico.trim()||'Serviços e insumos',cliente=!d.semCliente&&d.clienteNome.trim();
- const slide=(fundo)=>{const c=document.createElement('canvas');c.width=SW;c.height=SH;c.className='folha';const g=c.getContext('2d');g.fillStyle=fundo;g.fillRect(0,0,SW,SH);telas.push(c);links.push([]);return g};
+ const telas=[],links=[],ops=[],servico=d.aprServico.trim()||'Serviços e insumos',cliente=!d.semCliente&&d.clienteNome.trim();
+ const slide=(fundo)=>{const c=document.createElement('canvas');c.width=SW;c.height=SH;c.className='folha';const g=c.getContext('2d');anota(g);g.fillStyle=fundo;g.fillRect(0,0,SW,SH);ops.push(g.ops);telas.push(c);links.push([]);return g};
  const pagina=(olho,titulo,escuro)=>{const g=slide(escuro?C.navy:C.bg);
   g.fillStyle=C.ac;g.fillRect(96,86,70,7);
   sans(g,24,800);g.fillStyle=escuro?C.cl:C.az;g.textAlign='left';g.textBaseline='alphabetic';g.fillText(olho.toUpperCase(),96,138);
@@ -27,7 +40,7 @@ async function desenhaSlides(d){
   return g};
  /* capa */
  {const g=slide(C.navy),capa=cases.find(c=>c.imgs.length)?.imgs[0],w=capa?820:1400;
-  if(capa){g.save();g.beginPath();g.rect(1000,0,600,SH);g.clip();const k=Math.max(600/capa.width,SH/capa.height);g.drawImage(capa,1300-capa.width*k/2,SH/2-capa.height*k/2,capa.width*k,capa.height*k);g.restore();g.fillStyle=C.ac;g.fillRect(1000,0,10,SH)}
+  if(capa){g.save();g.beginPath();g.rect(1000,0,600,SH);g.clip();const k=Math.max(600/capa.width,SH/capa.height);g.ops.push({k:'i',src:recorteImg(capa,600,SH),x:1000,y:0,w:600,h:SH});const o=g.ops;g.ops=null;g.drawImage(capa,1300-capa.width*k/2,SH/2-capa.height*k/2,capa.width*k,capa.height*k);g.restore();g.ops=o;g.fillStyle=C.ac;g.fillRect(1000,0,10,SH)}
   const lh=170,lw=lh*clara.width/clara.height;g.drawImage(clara,90,90,lw,lh);
   texto(g,'CLAYTHON ROBERT',90+lw+24,128,w-lw-30,{s:50,b:700,fam:serif,cor:C.br,linhas:1});texto(g,'SERVIÇOS & INSUMOS',90+lw+24,196,w-lw-30,{s:24,b:600,cor:C.cl,linhas:1});
   sans(g,24,800);g.fillStyle=C.cl;g.textAlign='left';g.fillText('APRESENTAÇÃO COMERCIAL',96,370);
@@ -38,13 +51,13 @@ async function desenhaSlides(d){
  /* problema */
  const prob=linhas(d.aprProblema).slice(0,4);
  if(prob.length){const g=pagina('O problema','O que costuma dar errado',true);
-  prob.forEach((l,i)=>{const[t,x]=parte(l),cx=96+(i%2)*716,cy=290+Math.floor(i/2)*250;caixa(g,cx,cy,692,222,22,'#0E3A55');g.fillStyle=C.ac;pRet(g,cx+32,cy+34,56,8,4);g.fill();
+  prob.forEach((l,i)=>{const[t,x]=parte(l),cx=96+(i%2)*716,cy=290+Math.floor(i/2)*250;caixa(g,cx,cy,692,222,22,'#0E3A55');caixa(g,cx+32,cy+34,56,8,4,C.ac);
    const y=texto(g,t,cx+32,cy+60,628,{s:36,b:800,cor:C.br,linhas:2});texto(g,x,cx+32,y+10,628,{s:27,cor:'#C4E4E8',linhas:2})})}
  /* etapas */
  const et=linhas(d.aprEtapas).slice(0,4);
  if(et.length){const g=pagina('A solução','Como resolvemos'),n=et.length,w=(1408-(n-1)*28)/n;
   g.fillStyle=C.cl;g.fillRect(96+w/2,366,(n-1)*(w+28),6);
-  et.forEach((l,i)=>{const[t,x]=parte(l),cx=96+i*(w+28);caixa(g,cx,420,w,320,22,C.br);g.fillStyle=C.az;g.beginPath();g.arc(cx+w/2,369,52,0,7);g.fill();sans(g,44,800);g.fillStyle=C.br;g.textAlign='center';g.textBaseline='middle';g.fillText(String(i+1),cx+w/2,372);
+  et.forEach((l,i)=>{const[t,x]=parte(l),cx=96+i*(w+28);caixa(g,cx,420,w,320,22,C.br);bola(g,cx+w/2,369,52,C.az);sans(g,44,800);g.fillStyle=C.br;g.textAlign='center';g.textBaseline='middle';g.fillText(String(i+1),cx+w/2,372);
    const y=texto(g,t,cx+w/2,460,w-44,{s:36,b:800,cor:C.navy,linhas:2,al:'center'});texto(g,x,cx+w/2,y+18,w-44,{s:27,cor:C.mu,linhas:4,al:'center'})})}
  /* serviços e diferenciais */
  const grade=(olho,titulo,itens)=>{for(let p=0;p<itens.length;p+=8){const g=pagina(olho,titulo),lote=itens.slice(p,p+8),col=lote.length>4?2:1,w=col===2?692:1408;
@@ -76,7 +89,7 @@ async function desenhaSlides(d){
   if(E.email){g.strokeStyle=C.cl;g.lineWidth=3;pRet(g,96,660,860,84,42);g.stroke();texto(g,'E-mail: '+E.email,526,682,800,{s:30,b:600,cor:C.br,linhas:1,al:'center'});
    links.at(-1).push([96,660,860,84,`mailto:${E.email}?subject=${encodeURIComponent('Orçamento: '+servico)}`])}
   texto(g,[E.fantasia,'CNPJ '+E.cnpj,E.cidade].filter(Boolean).join('  ·  '),96,820,1400,{s:22,cor:'#9CC9CF',linhas:1});}
- return{telas,links};
+ return{telas,links,ops};
 }
 
 async function pdfSlides(d){

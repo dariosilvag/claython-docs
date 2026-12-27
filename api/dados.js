@@ -10,6 +10,19 @@ module.exports = async (req, res) => {
     const { dado: conta } = await L.ler('conta.json');
     if (!L.sessaoValida(req, conta)) return fim(401, { erro: 'Entre de novo.' });
 
+    /* fotos de relatório: um arquivo por foto, fora das listas */
+    const idFoto = i => typeof i === 'string' && /^[a-z0-9]{1,60}$/i.test(i);
+    if (req.method === 'GET' && req.query.foto !== undefined) {
+      if (!idFoto(req.query.foto)) return fim(400, { erro: 'Pedido inválido.' });
+      const { dado } = await L.ler(`fotos/${req.query.foto}.json`);
+      return fim(200, { img: dado?.img || '' });
+    }
+    if (req.method === 'POST' && req.body?.foto !== undefined) {
+      const { foto, img } = req.body;
+      if (!idFoto(foto) || typeof img !== 'string' || !img.startsWith('data:image/jpeg;base64,') || img.length > 95000) return fim(400, { erro: 'Foto inválida.' });
+      await L.alterar(`fotos/${foto}.json`, () => ({ img }));
+      return fim(200, {});
+    }
     if (req.method === 'GET') {
       const col = req.query.col;
       if (!COLECOES.includes(col)) return fim(400, { erro: 'Coleção inválida.' });

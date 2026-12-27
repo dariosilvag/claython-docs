@@ -13,7 +13,9 @@ const Nuvem=(()=>{
  const db={
   lote:async(col,ops)=>{await api('dados',{col,ops});delete lidas[col]},
   collection:c=>({get:async()=>(delete lidas[c],{docs:Object.entries(await colecao(c)).map(([id,d])=>({id,data:()=>d}))})}),
-  doc:caminho=>({
+  doc:caminho=>caminho.startsWith('fotos/')?{
+   get:async()=>{const j=await api('dados?foto='+caminho.slice(6));return{exists:!!j.img,data:()=>j}},
+   set:o=>api('dados',{foto:caminho.slice(6),img:o.img})}:({
    get:async()=>{const[col,id]=caminho.split('/'),d=(await colecao(col))[id];return{exists:!!d,data:()=>d}},
    set:o=>enviar(caminho,o),delete:()=>enviar(caminho,null)})
  };
