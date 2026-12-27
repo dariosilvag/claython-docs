@@ -61,8 +61,9 @@ module.exports = async (req, res) => {
     await L.alterar(`dados/${col}.json`, atual => {
       const todos = { ...(atual || {}) };
       recusa = null;
-      if (col === 'lanc') P.aplica(todos, ops);
-      for (const o of col === 'lanc' ? [] : ops) {
+      const calcula = col === 'lanc' && !req.body.restaurar; /* backup entra como foi salvo */
+      if (calcula) P.aplica(todos, ops);
+      for (const o of calcula ? [] : ops) {
         if (o.obj === null) { delete todos[o.id]; continue; }
         const numero = col === 'documentos' && o.obj.numero;
         if (numero && todos[o.id]?.numero !== numero && Object.entries(todos).some(([k, d]) => k !== o.id && d.numero === numero)) recusa = [409, 'Esse número acabou de ser usado em outro aparelho. Toque de novo para salvar.'];

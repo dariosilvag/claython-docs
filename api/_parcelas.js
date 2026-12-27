@@ -1,7 +1,12 @@
 /* Mensalidades: toda a conta é feita no servidor, numa gravação só (tudo ou nada).
    Parcela em aberto = valor contratado (total) menos o que já entrou ligado a ela (ref).
    Por isso repetir um salvamento não muda o saldo. */
-const cent = v => Math.round(parseFloat(String(v ?? '').replace(/\./g, '').replace(',', '.')) * 100) || 0;
+/* mesma leitura de valores que o app faz (num): aceita 1.234,56 e 100.50 */
+const cent = v => {
+  let s = String(v ?? '').replace(/[^\d,.-]/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return Math.round(parseFloat(s) * 100) || 0;
+};
 const txt = c => (c / 100).toFixed(2).replace('.', ',');
 const mesDia = (data, n) => {
   const [a, m, d] = data.split('-').map(Number), x = new Date(Date.UTC(a, m - 1 + n, 1));
@@ -11,8 +16,15 @@ const mesDia = (data, n) => {
 const pagamentos = (todos, k) => Object.entries(todos).filter(([id, l]) => id !== k && l.ref === k && l.pago);
 const pagoEm = (todos, k) => pagamentos(todos, k).reduce((a, [, l]) => a + cent(l.valor), 0);
 
+const livre = (todos, k) => { let n = 1; while (todos[k + 'r' + n]) n++; return k + 'r' + n; };
+
 function acerta(todos, k) {
-  const p = todos[k];
+  let p = todos[k];
+  /* apagaram um pagamento anterior de parcela quitada: o que falta volta a ficar em aberto */
+  if (p?.pago && p.total !== undefined && cent(p.total) - pagoEm(todos, k) - cent(p.valor) > 0) {
+    todos[livre(todos, k)] = { ...p };
+    p = todos[k] = { ...p, pago: false };
+  }
   if (p && !p.pago && p.total !== undefined) todos[k] = { ...p, valor: txt(Math.max(0, cent(p.total) - pagoEm(todos, k))) };
 }
 const marcada = (todos, k) => { const p = todos[k]; if (p && !p.ref) todos[k] = { ...p, ref: k, total: p.valor }; };
@@ -74,7 +86,7 @@ function recibo(todos, { id, ctr, parcela, valor, data, num }) {
       absorver -= usa;
       if (i === k) {
         todos[k] = { ...p, pago: false };
-        if (usa < cent(l.valor)) todos[k + 'r'] = { ...p, valor: txt(cent(l.valor) - usa) };
+        if (usa < cent(l.valor)) todos[livre(todos, k)] = { ...p, valor: txt(cent(l.valor) - usa) };
       }
       else if (usa === cent(l.valor)) delete todos[i];
       else todos[i] = { ...l, valor: txt(cent(l.valor) - usa) };

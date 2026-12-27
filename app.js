@@ -343,7 +343,8 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='fotoAssin'&&e.target.files[0]){const u=URL.createObjectURL(e.target.files[0]);try{const i=await carrega(u),k=Math.min(1,1200/Math.max(i.width,i.height));await salvarAssin(recorta(i,Math.round(i.width*k),Math.round(i.height*k))||'x')}catch{msg('Não consegui abrir essa imagem.')}finally{URL.revokeObjectURL(u);delete imagens[u]}return}
  if(e.target.id!=='imp'||!e.target.files[0])return;
  try{const j=JSON.parse(await e.target.files[0].text());if(!j.documentos||!j.clientes)throw 0;
-  for(const c of['clientes','itens','documentos','cases','lanc'])for(const[id,o]of Object.entries(j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
+  for(const c of['clientes','itens','documentos','cases','lanc'])for(const[id,o]of Object.entries(c==='lanc'&&db?.parcelas?{}:j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
+  if(db?.parcelas)await restauraLanc(j.lanc);await restauraFotos(j.fotos);
   if(j.empresa)await salvarEmpresa({...EMP,...j.empresa});if(assinOk(j.assinatura))await salvarAssin(j.assinatura);msg('Backup restaurado.');render()}catch{msg('Arquivo de backup inválido ou restauração incompleta.')}
 });
 let ocupado=false;
@@ -387,7 +388,7 @@ document.addEventListener('click',async e=>{
   else if(a==='salvarPad'){const c=$('#pad');if(!c.dataset.sujo)msg('Desenhe a assinatura primeiro.');else await salvarAssin(recorta(c,c.width,c.height)||'x')}
   else if(a==='delAssin'){if(b.dataset.ok)await salvarAssin('');else{b.dataset.ok=1;b.textContent='Toque de novo'}}
   else if(a==='salvarEmp'){const o={...S.empresa};document.querySelectorAll('[data-e]').forEach(i=>o[i.dataset.e]=i.value.trim());await salvarEmpresa(o)}
-  else if(a==='exportar'){await baixar(`backup-claython-${hoje()}.json`,new Blob([JSON.stringify(S)],{type:'application/json'}))}
+  else if(a==='exportar'){await baixar(`backup-claython-${hoje()}.json`,new Blob([JSON.stringify({...S,fotos:await fotosBackup()})],{type:'application/json'}))}
  }catch(err){if(err)console.error(err)}finally{ocupado=false}
 });
 $('#marca').src=window.ASSETS.emblema;

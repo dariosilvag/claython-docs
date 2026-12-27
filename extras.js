@@ -51,6 +51,23 @@ async function carregaFotosRel(d){
   try{const x=db?await db.doc('fotos/'+f.id).get():null,img=x?.exists&&x.data().img;if(fotoOk(img))FOTOS[f.id]=img}catch{}}
  return d.fotos.every(f=>FOTOS[f.id]);
 }
+/* backup: as fotos dos relatórios ficam fora dos documentos, então vão junto no arquivo */
+async function fotosBackup(){
+ const r={};let falta=false;
+ for(const d of Object.values(S.documentos)){if(d.tipo!=='rel'||!d.fotos?.length)continue;
+  if(!await carregaFotosRel(d))falta=true;
+  for(const f of d.fotos)if(FOTOS[f.id])r[f.id]=FOTOS[f.id]}
+ if(falta)msg('Atenção: algumas fotos não puderam entrar no backup.');
+ return r;
+}
+async function restauraFotos(fotos){
+ for(const[id,img]of Object.entries(fotos||{})){if(!/^[a-z0-9]+$/i.test(id)||!fotoOk(img))continue;if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img}
+}
+async function restauraLanc(lanc){
+ const ops=Object.entries(lanc||{}).filter(([id,o])=>/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object').map(([id,o])=>({id,obj:lancLimpo(o)}));
+ for(let i=0;i<ops.length;i+=100)await db.lote('lanc',ops.slice(i,i+100),true);
+ if(ops.length)await lancRecentes();
+}
 async function addFotosRel(arqs,fase){
  const d=D;
  for(const a of arqs){
