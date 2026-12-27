@@ -186,16 +186,17 @@ function pdf(B){
   if(k==='dir'){cabe(8);fonte(11,'italic');p.text(limpa(a),R,y,{align:'right'});y+=8;return}
   if(k==='aviso'){fonte(12,'bold',[185,40,40]);p.text(limpa(a),105,y,{align:'center'});y+=8;return}
   if(k==='title'){quebra(a,W,17,'bold').forEach(l=>{fonte(17,'bold',NAVY);p.text(l,105,y,{align:'center'});y+=7})}
-  else if(k==='sub'){y-=1;fonte(11,'italic',MUDO);p.text(limpa(a),105,y,{align:'center'});y+=3.5;risco(96,114,y,OURO,.4);y+=8}
-  else if(k==='h'){cabe(20);y+=2.5;fonte(10,'bold',AZUL);const m=a.match(/^(CLÁUSULA \S+) — (.*)$/);if(m){p.text(m[1],L,y);const x=L+larg(m[1],10)+3;fonte(10,'bold',NAVY);p.text(m[2],x,y)}else p.text(limpa(a).toUpperCase(),L,y);y+=5.5}
+  else if(k==='sub'){y-=1;const ls=quebra(a,W,11,'italic');fonte(11,'italic',MUDO);ls.forEach((l,i)=>p.text(l,105,y+i*4.6,{align:'center'}));y+=(ls.length-1)*4.6+3.5;risco(96,114,y,OURO,.4);y+=8}
+  else if(k==='h'){const m=a.match(/^(CLÁUSULA \S+) — (.*)$/),x=m?L+(fonte(10,'bold'),larg(m[1],10))+3:L,ls=quebra(m?m[2]:a.toUpperCase(),R-x,10,'bold');
+    cabe(20+(ls.length-1)*4.4);y+=2.5;fonte(10,'bold',AZUL);if(m){p.text(m[1],L,y);fonte(10,'bold',NAVY)}ls.forEach((l,i)=>p.text(l,x,y+i*4.4));y+=(ls.length-1)*4.4+5.5}
   else if(k==='p'){par(a);y+=2}
   else if(k==='kv'){a.forEach(([rot,val],i)=>{const ls=quebra(val,W-37,10.5,'normal'),lr=quebra(String(rot).toUpperCase(),29,8,'bold'),h=Math.max(ls.length*4.6,lr.length*3.6)+3;cabe(h);
     p.setFillColor(...CREME);p.rect(L,y-4,33,h,'F');fonte(8,'bold',AZUL);lr.forEach((l,n)=>p.text(l,L+2.5,y+n*3.6));
     fonte(10.5);ls.forEach((l,n)=>p.text(l,L+36,y+n*4.6));if(!i)risco(L,R,y-4,LINHA,.2);risco(L,R,y-4+h,LINHA,.2);y+=h});y+=3}
-  else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=8}
+  else if(k==='dest'){fonte(20,'bold',NAVY);p.text(limpa(a),R,y,{align:'right'});y+=6.5}
   else if(k==='t'){cabe(18);cabTab();a.forEach(r=>{const d=quebra(r[1],88,10.5,'normal'),q=quebra(r[2],22,10.5,'normal'),h=Math.max(d.length,q.length)*4.5+2.2;if(y+h>FIM){nova();cabTab()}
     fonte(10.5);p.text(r[0],cols[0],y);d.forEach((l,n)=>p.text(l,cols[1],y+n*4.5));q.forEach((l,n)=>p.text(l,cols[2],y+n*4.5));p.text(limpa(r[3]),cols[3],y,{align:'right'});p.text(limpa(r[4]),cols[4],y,{align:'right'});y+=h;risco(L,R,y-4.2,LINHA,.2)})}
-  else if(k==='fotos'){const w=83,hMax=68;cabe(hMax+22);y+=2.5;fonte(10,'bold',AZUL);p.text(limpa(b).toUpperCase(),L,y);y+=5.5;
+  else if(k==='fotos'){const w=83,hMax=68,alt0=hMax+Math.max(...a.slice(0,2).map(f=>quebra(f[1],w,9,'italic').length))*3.8+6;cabe(alt0+8+(a.length<=2?alturaSigs(resto(n)):0));y+=2.5;fonte(10,'bold',AZUL);p.text(limpa(b).toUpperCase(),L,y);y+=5.5;
     for(let i=0;i<a.length;i+=2){const par=a.slice(i,i+2),legs=par.map(f=>quebra(f[1],w,9,'italic')),alt=hMax+Math.max(...legs.map(l=>l.length))*3.8+6;if(y+alt+(i+2>=a.length?alturaSigs(resto(n)):0)>FIM)nova();
      par.forEach(([src,,id],j)=>{const m=p.getImageProperties(src),k=Math.min(w/m.width,hMax/m.height),iw=m.width*k,ih=m.height*k,x=L+j*(w+4);p.addImage(src,'JPEG',x+(w-iw)/2,y+(hMax-ih)/2,iw,ih,'f'+id,'FAST');fonte(9,'italic',MUDO);legs[j].forEach((l,q)=>p.text(l,x+w/2,y+hMax+4+q*3.8,{align:'center'}))});y+=alt}}
   else if(k==='tot'){cabe(a.length*5.2+3);a.forEach(x=>{const T=x[0].startsWith('TOTAL');if(T){risco(R-70,R,y-3.6,NAVY,.4);y+=1}fonte(T?13:10.5,T?'bold':'normal',T?NAVY:MUDO);p.text(limpa(x[0]),R-36,y,{align:'right'});p.text(limpa(x[1]),R-2,y,{align:'right'});y+=5.2});y+=2}
