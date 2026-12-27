@@ -1,6 +1,8 @@
 # Claython Robert - Documentos
 
-Orçamentos, contratos, recibos e artes para redes sociais. Site estático, sem build.
+Orçamentos, contratos, recibos, apresentação comercial, financeiro e artes para redes sociais.
+Sem build: arquivos estáticos + duas funções em `api/`.
 
-Fora do app do Claude os dados ficam salvos só no navegador de cada aparelho.
-Banco, agência e conta não ficam no código: preencher na aba Empresa.
+- Login: senha criada no primeiro acesso, com o código de ativação (só o resumo do código fica no repositório).
+- Dados: Vercel Blob privado (`claython-dados`), lido e gravado só pelas funções, com sessão em cookie HttpOnly.
+- Banco, agência e conta não ficam no código: preencher em Cadastros, Empresa.
