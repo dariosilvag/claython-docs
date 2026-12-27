@@ -94,7 +94,8 @@ function validar(d){
 }
 function proximo(tipo,data){const p=TIPOS[tipo][0]+'-'+data.slice(0,4)+'-';const n=Math.max(0,...Object.values(S.documentos).filter(x=>x.numero?.startsWith(p)).map(x=>+x.numero.slice(p.length)));return p+String(n+1).padStart(3,'0')}
 /* blocos: a mesma lista gera a prévia e o PDF */
-function blocos(d){
+function blocos(d){return aplicaEdicao(d,blocosBase(d))}
+function blocosBase(d){
  const E=S.empresa,assin=d.semAssin?'':S.assinatura,B=[],H=t=>B.push(['h',t]),P=t=>B.push(['p',t]);
  const L='____________________________',nomeCli=d.semCliente?'':d.clienteNome;
  if(d.tipo==='rel')return blocosRel(d,assin);
@@ -175,6 +176,7 @@ function pdf(B){
   sigs=[]};
  B.forEach(([k,a,b,img])=>{
   if(k==='sig'){sigs.push([a,b,img]);return}
+  if(k==='aviso'){fonte(12,'bold',[185,40,40]);p.text(limpa(a),105,y,{align:'center'});y+=8;return}
   if(k==='title'){quebra(a,W,17,'bold').forEach(l=>{fonte(17,'bold',NAVY);p.text(l,105,y,{align:'center'});y+=7})}
   else if(k==='sub'){y-=1;fonte(11,'italic',MUDO);p.text(limpa(a),105,y,{align:'center'});y+=3.5;risco(96,114,y,OURO,.4);y+=8}
   else if(k==='h'){cabe(20);y+=2.5;fonte(10,'bold',AZUL);const m=a.match(/^(CLÁUSULA \S+) — (.*)$/);if(m){p.text(m[1],L,y);const x=L+larg(m[1],10)+3;fonte(10,'bold',NAVY);p.text(m[2],x,y)}else p.text(limpa(a).toUpperCase(),L,y);y+=5.5}
@@ -253,7 +255,7 @@ async function salvarDoc(){
 }
 /* cria outro documento a partir do atual, sem sobrescrever o original */
 function derivar(tipo){
- const o=structuredClone(D);o.id=uid();o.tipo=tipo;o.numero='';o.data=hoje();
+ const o=structuredClone(D);o.id=uid();o.tipo=tipo;o.ed={};o.numero='';o.data=hoje();
  if(tipo==='rec'){const t=total(o),s=r2(t*num(o.sinal)/100);o.valorRec=String(s>0?s:t).replace('.',',');o.refRec=`${s>0&&s<t?'sinal':'pagamento'} do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`;
   if(o.modal==='mensal'){o.valorRec=String(t).replace('.',',');o.parcela='1';o.refRec=`serviço mensal do ${D.tipo==='ctr'?'contrato':'orçamento'} ${D.numero}`}}
  if(tipo==='rel'){o.relRef=D.numero;o.relServicos=usados(o).filter(i=>i.cat==='servico').map(i=>i.desc).join('\n');o.relMateriais=usados(o).filter(i=>i.cat==='insumo').map(i=>i.desc).join('\n');o.relTitulo=o.relServicos.split('\n')[0]||''}
@@ -296,10 +298,10 @@ function telaCfg(){const t=temaAtual(),p=S.pref;return`<div class="card"><h2>Apa
 <div class="card"><h2>Empresa e assinatura</h2><p class="mu">Dados, conta, PIX e assinatura que saem nos documentos.</p><button class="o" data-a="aba" data-v="emp">Abrir dados da empresa</button></div>
 <div class="card"><h2>Ajuda${noSite?' e acesso':''}</h2><div class="row"><button class="o" data-a="tutorial">Ver o tutorial</button>${noSite?'<button class="o" data-a="sair">Sair</button>':''}</div></div>
 <div class="card"><h2>Cópia de segurança</h2><div class="row"><button class="o" data-a="exportar">Baixar backup</button></div><label style="margin-top:10px">Restaurar backup (.json)<input type="file" id="imp" accept=".json,application/json"></label></div>`}
-const ABAS={doc:['Documento',telaDoc],fin:['Financeiro',telaFin],hist:['Histórico',telaHist],cli:['Clientes',telaCli],itens:['Catálogo',telaItens],posts:['Posts',telaPosts],emp:['Empresa',telaEmp]};
+const ABAS={mod:['Modelos',telaMod],doc:['Documento',telaDoc],fin:['Financeiro',telaFin],hist:['Histórico',telaHist],cli:['Clientes',telaCli],itens:['Catálogo',telaItens],posts:['Posts',telaPosts],emp:['Empresa',telaEmp]};
 /* menu enxuto: cada grupo reúne telas que já existiam */
-const MENU={doc:['Documento',['doc','hist']],fin:['Financeiro',['fin']],posts:['Posts',['posts']],cad:['Cadastros',['cli','itens','emp']]};
-const SUB={doc:'Novo documento',hist:'Salvos',cli:'Clientes',itens:'Catálogo',emp:'Empresa'};
+const MENU={doc:['Documento',['doc','hist','mod']],fin:['Financeiro',['fin']],posts:['Posts',['posts']],cad:['Cadastros',['cli','itens','emp']]};
+const SUB={mod:'Modelos',doc:'Novo documento',hist:'Salvos',cli:'Clientes',itens:'Catálogo',emp:'Empresa'};
 function ligaPad(){const c=$('#pad');if(!c)return;const g=c.getContext('2d');g.lineWidth=5;g.lineCap=g.lineJoin='round';g.strokeStyle='#06283D';let on=false;
  const pos=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]};
  c.onpointerdown=e=>{on=true;c.setPointerCapture(e.pointerId);const[x,y]=pos(e);g.beginPath();g.moveTo(x,y)};c.onpointermove=e=>{if(!on)return;g.lineTo(...pos(e));g.stroke();c.dataset.sujo=1};c.onpointerup=c.onpointercancel=()=>on=false}
@@ -330,7 +332,7 @@ async function salvarAssin(img){if(!pronto){msg('Aguarde o carregamento.');retur
 function render(){const g=Object.keys(MENU).find(k=>MENU[k][1].includes(tab)),telas=g?MENU[g][1]:[];
  $('#nav').innerHTML=Object.entries(MENU).map(([k,[r,t]])=>`<button data-a="aba" data-v="${t[0]}" class="${k===g?'on':''}"${k===g?' aria-current="page"':''}>${ico(k,22)}<span>${r}</span></button>`).join('');
  const sub=telas.length>1?`<div class="sub">${telas.map(t=>`<button class="${t===tab?'on':''}" data-a="aba" data-v="${t}">${SUB[t]}</button>`).join('')}</div>`:'';
- $('#app').innerHTML=sub+(tab==='cfg'?telaCfg:ABAS[tab][1])();$('#cfg').classList.toggle('on',tab==='cfg');document.body.dataset.aba=tab;enfeitar();if(render.aba!==tab){render.aba=tab;scrollTo(0,0)}atualizaListas();ligaPad();if(tab==='posts')pArte()}
+ $('#app').innerHTML=sub+(tab==='cfg'?telaCfg:ABAS[tab][1])();$('#cfg').classList.toggle('on',tab==='cfg');document.body.dataset.aba=tab;enfeitar();if(render.aba!==tab){render.aba=tab;scrollTo(0,0)}atualizaListas();ligaPad();if(tab==='posts')pArte();if(tab==='mod')desenhaModelo()}
 document.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset.k){D[t.dataset.k]=t.value;if(t.dataset.k==='clienteNome'){const c=Object.values(S.clientes).find(c=>c.nome===t.value);if(c){Object.assign(D,{clienteDoc:c.doc,clienteEnd:c.end,clienteFone:c.fone,clienteEmail:c.email});for(const k of['clienteDoc','clienteEnd','clienteFone','clienteEmail']){const el=$(`[data-k=${k}]`);if(el)el.value=D[k]}}}}
@@ -351,7 +353,7 @@ let ocupado=false;
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;if(a==='aba'){tab=v;render();return}if(ocupado)return;ocupado=true;
  try{
-  if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){D.id=uid();D.numero=''}D.tipo=v;D.ctrId='';D.mens=null;lsSet(DR,D);render()}}
+  if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){D.id=uid();D.numero=''}D.tipo=v;D.ed={};D.ctrId='';D.mens=null;lsSet(DR,D);render()}}
   else if(a==='tema'){lsSet('cr-tema',v);aplicaTema();render()}
   else if(a==='salvarPref'){await salvarPref({...S.pref,...Object.fromEntries([...document.querySelectorAll('[data-cf]')].map(x=>[x.dataset.cf,x.value.trim()]))})}
   else if(a==='aprPadrao'){if(!pronto)msg('Aguarde o carregamento.');else{const p={...S.pref,...Object.fromEntries(APR_K.map(k=>[k,D[k]]))};try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;msg('Textos padrão salvos.')}catch{msg('Não foi possível salvar.')}}}
@@ -374,7 +376,13 @@ document.addEventListener('click',async e=>{
   else if(a==='addCl'){D.clausulas.push({t:'',x:''});lsSet(DR,D);render()}
   else if(a==='rmCl'){D.clausulas.splice(+v,1);lsSet(DR,D);render()}
   else if(a==='rmFoto'){D.fotos.splice(+v,1);lsSet(DR,D);render()}
-  else if(a==='ver'){const er=validar(D);if(er)msg(er);else{const p=$('#prev');if(D.tipo==='apr'){const{telas}=await desenhaSlides(D);p.replaceChildren(...telas);p.style.display='block'}else{if(D.tipo==='rel'&&!await carregaFotosRel(D))msg('Algumas fotos não carregaram.');await previa(blocos(D),p)}p.scrollIntoView({behavior:'smooth'})}}
+  else if(a==='ver'){const er=validar(D);if(er)msg(er);else{const p=$('#prev');if(D.tipo==='apr'){const{telas}=await desenhaSlides(D);p.replaceChildren(...telas);p.style.display='block'}else{if(D.tipo==='rel'&&!await carregaFotosRel(D))msg('Algumas fotos não carregaram.');await mostraPrevia()}p.scrollIntoView({behavior:'smooth'})}}
+  else if(a==='editarTxt')mostraEditor();
+  else if(a==='aplicarTxt')await aplicaEditor();
+  else if(a==='cancelarTxt')await mostraPrevia();
+  else if(a==='originalTxt'){D.ed={};lsSet(DR,D);if(S.documentos[D.id])await salvarDoc();await mostraPrevia()}
+  else if(a==='modVer'){modTipo=v;render()}
+  else if(a==='modNovo'){D=novo(modTipo);lsSet(DR,D);tab='doc';render()}
   else if(a==='pdf'||a==='word'||a==='pptx'||a==='zap'){if(await salvarDoc()){
     if(D.tipo==='rel'&&!await carregaFotosRel(D)){render();msg('Não consegui carregar todas as fotos. Confira a internet e tente de novo.')}
     else{const ext={pdf:'.pdf',word:'.docx',pptx:'.pptx',zap:'.pdf'}[a],n=`${D.numero} ${D.tipo==='apr'?D.clienteNome||D.aprServico:D.semCliente?'em branco':D.clienteNome}`.normalize('NFD').replace(/[^\w -]/g,'').trim().slice(0,70)+ext;

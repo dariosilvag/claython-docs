@@ -9,6 +9,7 @@ const EXTRA_TXT=['relTipo','relProblema','relSituacao','ctrId','meses','diaVenc'
 function normalizaExtras(d){
  for(const k of EXTRA_TXT)d[k]=String(d[k]??'');
  if(d.modal!=='mensal')d.modal='avulso';
+ d.ed=Object.fromEntries(Object.entries(d.ed||{}).filter(([,v])=>typeof v==='string'));
  if(!['enviado','aprovado','recusado'].includes(d.status))d.status='';
  d.clausulas=Array.isArray(d.clausulas)?d.clausulas.map(c=>({t:String(c?.t??''),x:String(c?.x??'')})):[];
  d.fotos=Array.isArray(d.fotos)?d.fotos.filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:String(f.leg??'')})).slice(0,12):[];
