@@ -256,6 +256,7 @@ async function salvarDoc(){
  try{await gravar('documentos',D.id,structuredClone(D))}catch(x){if(D.numero!==anterior)D.numero='';lsSet(DR,D);throw x}
  const t=termos(D);
  if(t||jaLancado){parcelasNovas=await lancaParcelas(D.id,jaLancado,t);D.mens=t;await gravar('documentos',D.id,structuredClone(D))}
+ if(D.tipo==='rec'&&(D.modal!=='mensal'||!D.ctrId)&&S.lanc[D.id]?.ref)await gravar('lanc',D.id,null);
  if(D.tipo==='rec'&&!await baixaParcela(D))await gravar('lanc',D.id,lancLimpo({desc:D.numero+' · '+D.refRec,valor:D.valorRec,data:D.data,pago:true,cliente:D.semCliente?'':D.clienteNome.trim(),cat:S.lanc[D.id]?.cat||'Serviço'}));
  if(D.semCliente||!D.clienteNome.trim()){lsSet(DR,D);return true}
  const k=Object.keys(S.clientes).find(i=>S.clientes[i].nome.trim().toLowerCase()===D.clienteNome.trim().toLowerCase())||uid();
@@ -402,7 +403,7 @@ document.addEventListener('click',async e=>{
   else if(a==='modVer'){modTipo=v;render()}
   else if(a==='modNovo'){D=novo(modTipo);lsSet(DR,D);tab='doc';render()}
   else if(a==='pdf'||a==='word'||a==='pptx'||a==='zap'){await gera(a)}
-  else if(a==='derivar'){if(await salvarDoc())derivar(v)}
+  else if(a==='derivar'){if(await salvarDoc()&&!(v==='rel'&&await relDoServico()))derivar(v)}
   else if(a==='abrir'){D=normaliza(structuredClone(S.documentos[v]));lsSet(DR,D);tab='doc';render();if(D.tipo==='rel'){const d=D;await carregaFotosRel(d);if(D===d&&tab==='doc')render()}}
   else if(a==='usar'){const c=S.clientes[v];D=novo('orc');Object.assign(D,{clienteNome:c.nome,clienteDoc:c.doc,clienteEnd:c.end,clienteFone:c.fone,clienteEmail:c.email});tab='doc';render()}
   else if(a==='excluir'){if(b.dataset.ok){const m=b.dataset.col==='documentos'&&S.documentos[v]?.mens;if(m)await lancaParcelas(v,m,null);await gravar(b.dataset.col,v,null);render()}else{b.dataset.ok=1;b.textContent='Toque de novo'}}

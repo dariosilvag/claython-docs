@@ -11,7 +11,7 @@ const limpaServ=s=>({
  notas:comoTexto(s?.notas||comoLista(s?.diario).map(x=>x?.txt).filter(Boolean).join('\n')),
  assin:assinOk(s?.assin?.img)?{img:s.assin.img,nome:comoTexto(s.assin.nome),doc:comoTexto(s.assin.doc),quando:comoTexto(s.assin.quando),base:comoTexto(s.assin.base)}:null,
  fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg),item:comoTexto(f.item)})).slice(0,MAX_FOTOS),
- relId:comoTexto(s?.relId),oculto:!!s?.oculto,criado:+s?.criado||Date.now()
+ relId:comoTexto(s?.relId),orig:comoTexto(s?.orig),gerado:comoTexto(s?.gerado),oculto:!!s?.oculto,criado:+s?.criado||Date.now()
 });
 /* documentos derivados um do outro (orçamento que virou contrato) contam como um serviço só */
 function gruposDoc(){
@@ -30,12 +30,27 @@ function servDoDoc({doc:d,docs}){
  return limpaServ({titulo:itens[0]||comoTexto(d.proRef).trim()||us[0]?.desc||'',clienteNome:d.semCliente?'':d.clienteNome,clienteDoc:d.clienteDoc,clienteEnd:d.clienteEnd,clienteFone:d.clienteFone,clienteEmail:d.clienteEmail,
   local:d.local,ref:d.numero,itens:itens.map(t=>({t})),materiais:us.filter(i=>i.cat==='insumo').map(i=>i.desc.trim()).join('\n'),criado:Date.parse(d.data)||0});
 }
+/* o que veio do orçamento ou contrato, para saber depois o que mudou lá */
+const CAMPOS_DOC=['clienteNome','clienteDoc','clienteEnd','clienteFone','clienteEmail','local','ref','materiais'];
+const retrato=s=>JSON.stringify({...Object.fromEntries(CAMPOS_DOC.map(c=>[c,s[c]])),itens:s.itens.map(i=>i.t)});
+/* leva para o serviço o que mudou no documento, sem apagar o que foi feito na obra */
+function sincroniza(s,n){
+ let antes=null;try{antes=JSON.parse(s.orig)}catch{}
+ for(const c of CAMPOS_DOC)if(!s[c]||antes&&s[c]===antes[c])s[c]=n[c];
+ const novos=n.itens.map(i=>i.t),tem=new Set(s.itens.map(i=>i.t));
+ if(antes)s.itens=s.itens.filter(i=>i.feito||i.obs.trim()||s.fotos.some(f=>f.item===i.id)||!antes.itens.includes(i.t)||novos.includes(i.t));
+ for(const i of n.itens)if(!tem.has(i.t)&&!antes?.itens.includes(i.t))s.itens.push(i);
+ s.orig=retrato(n);
+}
 function servicos(){
  const g=gruposDoc(),r={};
- for(const[k,v]of Object.entries(g))r[k]=S.servicos[k]||servDoDoc(v);
+ for(const[k,v]of Object.entries(g)){const n=servDoDoc(v);n.orig=retrato(n);if(S.servicos[k]){sincroniza(S.servicos[k],n);r[k]=S.servicos[k]}else r[k]=n}
  for(const[k,s]of Object.entries(S.servicos))if(!r[k])r[k]=s;
+ /* relatório criado pela aba Documento também é deste serviço */
+ for(const[k,s]of Object.entries(r))if(!S.documentos[s.relId]){const x=relDoServ(k);if(x)s.relId=x.id}
  return r;
 }
+const relDoServ=k=>Object.entries(S.documentos).filter(([,d])=>d.tipo==='rel'&&d.origem===k).map(([id,d])=>({...d,id})).sort((a,b)=>(b.data+b.numero).localeCompare(a.data+a.numero))[0];
 /* só vira registro quando o Claython mexe nele */
 function pegaServ(k){if(!S.servicos[k]){const s=servicos()[k];if(!s)return null;S.servicos[k]=limpaServ(s)}return S.servicos[k]}
 /* grava em fila, para uma alteração não passar na frente da outra */
@@ -102,15 +117,39 @@ function telaServ(k,s){
  ${[passoMarcar,passoFotos,passoAssinar][chkPasso-1](s)}`;
 }
 /* monta o relatório com o que está no checklist e já salva */
+/* só troca no relatório o que mudou no checklist desde a última vez; o que foi ajustado na aba Documento fica.
+   Numa assinatura nova, o que o contratante assinou sai igual ao checklist */
+const ASSINADOS=['clienteNome','semCliente','relTitulo','relServicos','relMateriais','relDiario'];
+const LISTAS=['relServicos','relMateriais','relDiario'];
+/* linhas digitadas direto no relatório continuam depois das que vêm do checklist */
+const juntaLinhas=(atual,ultimo,novo)=>{const conhecidas=new Set([...String(ultimo).split('\n'),...String(novo).split('\n')]);
+ return[novo,...String(atual).split('\n').filter(l=>l.trim()&&!conhecidas.has(l))].filter(Boolean).join('\n')};
+function juntaRel(o,g,ultimo,existe,assinouAgora){
+ let u=null;try{u=JSON.parse(ultimo)}catch{}
+ const igual=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ for(const[c,v]of Object.entries(g)){
+  if(c==='fotos')continue;
+  if(!existe||assinouAgora&&ASSINADOS.includes(c))o[c]=v;
+  else if(u?!igual(v,u[c]):v!=='')o[c]=u&&LISTAS.includes(c)?juntaLinhas(o[c],u[c],v):v;
+ }
+ const antes=new Map((u?.fotos||[]).map(f=>[f.id,f])),atual=new Map(o.fotos.map(f=>[f.id,f])),novas=new Set(g.fotos.map(f=>f.id));
+ o.fotos=[...g.fotos.filter(f=>!antes.has(f.id)||atual.has(f.id)).map(f=>atual.has(f.id)&&igual(f,antes.get(f.id))?atual.get(f.id):f),
+  ...o.fotos.filter(f=>!antes.has(f.id)&&!novas.has(f.id))].slice(0,MAX_FOTOS);
+}
 async function geraRelatorio(k){
  const s=pegaServ(k),itens=s.itens.filter(i=>i.feito&&i.t.trim());
  if(!itens.length){msg('Marque no checklist pelo menos um item feito.');return false}
  const antigo=S.documentos[s.relId],o=antigo?normaliza(structuredClone(antigo)):novo('rel');
  const linha=t=>t.trim().replace(/\s*\n\s*/g,' '),a=assinado(s)?s.assin:null;
- Object.assign(o,{ed:{},clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo.trim()||itens[0].t,relProblema:s.problema,
-  relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,relDiario:s.notas,
-  fotos:fotosDoRel(s),origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliDoc:a?.doc||'',assinCliData:a?.quando||''});
- o.assinCliBase=a?baseRel(o):'';
+ const gerado={clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo.trim()||itens[0].t,relProblema:s.problema,
+  relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,relDiario:s.notas,fotos:fotosDoRel(s)};
+ const nova=!!a&&a.img!==o.assinCli;
+ juntaRel(o,gerado,antigo?s.gerado:null,!!antigo,nova);
+ if(nova)o.ed={};
+ Object.assign(o,{origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliDoc:a?.doc||'',assinCliData:a?.quando||''});
+ /* a assinatura vale para o que está no checklist, que foi o que o contratante viu */
+ o.assinCliBase=a?baseRel({...o,...gerado,ed:{}}):'';
+ s.gerado=JSON.stringify(gerado);
  D=o;lsSet(DR,D);
  if(!await carregaFotosRel(o)){msg('Algumas fotos não carregaram. Confira a internet e tente de novo.');return false}
  if(!await salvarDoc())return false;
@@ -125,6 +164,19 @@ async function addFotosServ(k,arqs,fase,n){
   catch{msg('Não consegui adicionar uma das fotos.')}
  }
  if(chkAberto===k&&tab==='chk')render();
+}
+/* gerar pelo checklist não pode tirar da aba Documento o que estava sendo preenchido */
+const voltaRascunho=d=>{if(d.id!==D.id){D=d;lsSet(DR,D)}};
+const avisaAssin=()=>{if(D.assinCli&&!assinouRel(D))msg('Atenção: o relatório foi ajustado depois da assinatura, por isso sai sem ela.')};
+/* "Gerar relatório" na aba Documento: usa o relatório ou o checklist que o serviço já tem */
+async function relDoServico(){
+ if(mensal(D))return false;
+ const k=D.origem||D.id,s=servicos()[k];if(!s)return false;
+ const x=S.documentos[s.relId];
+ if(x){D=normaliza(structuredClone(x));lsSet(DR,D);tab='doc';render();scrollTo(0,0);msg('Este serviço já tem o relatório '+D.numero+'. Abri ele.');const d=D;await carregaFotosRel(d);if(D===d&&tab==='doc')render();return true}
+ if(!feitos(s))return false;
+ const antes=D;if(!await geraRelatorio(k)){voltaRascunho(antes);return true}
+ tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' criado com o checklist.');return true;
 }
 const irPasso=n=>{chkPasso=n;render();scrollTo(0,0)};
 async function acaoChk(a,v){
@@ -143,10 +195,11 @@ async function acaoChk(a,v){
   const img=c.dataset.sujo?recorta(c,c.width,c.height):'';if(!assinOk(img)){msg('Falta a assinatura no quadro.');return true}
   s.assin={img,nome,doc,quando:'Assinado em '+new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),base:baseServ(s)};
   if(!await salvaServ(k)){pegaServ(k).assin=null;return true}
-  if(await geraRelatorio(k))msg('Assinado. Relatório '+D.numero+' salvo.');render();return true}
+  const antes=D;if(await geraRelatorio(k))msg('Assinado. Relatório '+D.numero+' salvo.');voltaRascunho(antes);render();return true}
  if(a==='chkEnviar'){
-  if(!await geraRelatorio(k))return true;
-  if(v==='ver'){tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' salvo. Confira à vontade.')}else await gera(v);
+  const antes=D;
+  if(!await geraRelatorio(k)){voltaRascunho(antes);return true}
+  if(v==='ver'){tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' salvo. Confira à vontade.');avisaAssin()}else{await gera(v);avisaAssin();voltaRascunho(antes)}
   return true}
  if(a==='chkAdd'){const t=$('#chkItem').value.trim();if(!t){msg('Escreva o que foi feito.');return true}s.itens.push({id:uid(),t,feito:true,obs:''})}
  else if(a==='chkMarca')s.itens[v].feito=!s.itens[v].feito;

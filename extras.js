@@ -86,7 +86,7 @@ async function addFotosRel(arqs,fase){
 
 /* ---------- blocos do relatório ---------- */
 /* a assinatura do contratante só sai se o que ele assinou não foi mudado depois */
-const baseRel=d=>JSON.stringify([d.relTitulo,d.clienteNome,d.relServicos,d.relMateriais,d.relDiario].map(x=>String(x||'').trim()));
+const baseRel=d=>JSON.stringify([...[d.relTitulo,d.clienteNome,d.relServicos,d.relMateriais,d.relDiario].map(x=>String(x||'').trim()),...Object.keys(d.ed||{}).length?[d.ed]:[]]);
 const assinouRel=d=>assinOk(d.assinCli)&&d.assinCliBase===baseRel(d);
 function blocosRel(d,assin){
  const E=S.empresa,B=[];let n=0;const H=t=>B.push(['h',`${++n}. ${t}`]),P=t=>B.push(['p',t]);
