@@ -248,8 +248,8 @@ let parcelasNovas=0;
 const avisoParcelas=()=>parcelasNovas?` ${parcelasNovas} mensalidades lançadas no Financeiro.`:'';
 async function salvarDoc(){
  const e=validar(D);if(e){msg(e);return false}
- /* recibo de uma mensalidade que o contrato não tem ficaria solto, com a outra ainda quitada */
- if(D.tipo==='rec'&&D.modal==='mensal'&&D.ctrId){const n=S.documentos[D.ctrId]?.mens?.n;if(n&&Math.round(num(D.parcela))>n){msg(`O contrato tem ${n} ${n>1?'mensalidades':'mensalidade'}. Confira o número da parcela.`);return false}}
+ /* mensalidade que não está no Financeiro: o recibo diria uma parcela e o dinheiro ficaria em outra */
+ if(D.tipo==='rec'&&D.modal==='mensal'&&D.ctrId&&S.documentos[D.ctrId]?.mens){const p=Math.max(1,Math.round(num(D.parcela))||1);if(!S.lanc[D.ctrId+'m'+p]){msg(`A mensalidade ${p} desse contrato não está no Financeiro. Confira o número da parcela.`);return false}}
   if(!D.numero||!D.numero.startsWith(TIPOS[D.tipo][0])||Object.entries(S.documentos).some(([i,x])=>i!==D.id&&x.numero===D.numero)){
   if(db){try{const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}catch{msg('Sem conexão para numerar o documento. Tente de novo.');return false}}
   D.numero=proximo(D.tipo,D.data||hoje())}

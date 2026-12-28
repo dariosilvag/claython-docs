@@ -74,11 +74,13 @@ function recibo(todos, { id, ctr, parcela, valor, data, num }) {
   if (!p) return false;
   const antigo = todos[id], v = Math.round(valor * 100);
   const base = { tipo: 'entrada', desc: `${num} · mensalidade ${parcela}`, valor: txt(v), data, venc: p.venc, pago: true, cliente: p.cliente, cat: p.cat, ref: k, rec: id };
-  /* recibo novo, ou corrigido para outra mensalidade */
-  if (!antigo || antigo.ref !== k) {
-    const soltos = [...pagamentos(todos, k), ...(p.pago ? [[k, p]] : [])].filter(([, l]) => !l.rec);
-    const falta = Math.max(0, cent(p.total) - pagoEm(todos, k) - (p.pago ? cent(p.valor) : 0));
-    const igual = soltos.find(([, l]) => cent(l.valor) === v);
+  /* recibo novo ou corrigido: o que passar do que falta sai do que já estava registrado à mão */
+  {
+    const novo = !antigo || antigo.ref !== k;
+    const soltos = [...pagamentos(todos, k), ...(p.pago ? [[k, p]] : [])].filter(([i, l]) => !l.rec && i !== id);
+    const falta = Math.max(0, cent(p.total) - pagoEm(todos, k) + (novo ? 0 : cent(antigo.valor)) - (p.pago ? cent(p.valor) : 0));
+    /* mesmo valor só vale como o mesmo dinheiro quando o recibo está entrando agora */
+    const igual = novo && soltos.find(([, l]) => cent(l.valor) === v);
     /* o que já estava registrado no Financeiro vira este recibo */
     let absorver = igual ? v : Math.max(0, v - falta);
     for (const [i, l] of igual ? [igual] : soltos) {
