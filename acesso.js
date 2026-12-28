@@ -59,4 +59,9 @@ function tutorial(){
  d.addEventListener('click',e=>{const t=e.target.closest('[data-t]')?.dataset.t;if(!t)return;if(t==='x')d.close();else{n+=+t;pinta()}});
  d.showModal();
 }
-const tutorialSeNovo=()=>{if(!lsGet(TUT))tutorial()};
+/* aparece uma vez por conta: marca já na abertura (quem sai no meio não o vê de novo) e grava também na nuvem, para valer em outro aparelho */
+const tutorialSeNovo=()=>{
+ if(!lsGet(TUT)&&!S.pref.tutorial)tutorial();
+ lsSet(TUT,1);
+ if(!S.pref.tutorial){S.pref={...S.pref,tutorial:1};db?.doc('config/preferencias').set(S.pref).catch(()=>{})}
+};
