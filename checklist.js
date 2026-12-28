@@ -1,7 +1,7 @@
 'use strict';
 /* Checklist: cada orçamento, contrato ou proposta salvo vira um serviço acompanhado no dia a dia */
 let chkAberto='',chkPasso=1;
-const chkNota=new Set(),chkGrupos=new Set([0]);
+const chkNota=new Set(),chkGrupos=new Set([0]),chkDet=new Set();let chkVer=false;
 const comoTexto=v=>String(v??'');
 const comoLista=v=>Array.isArray(v)?v:[];
 const limpaServ=s=>({
@@ -11,8 +11,21 @@ const limpaServ=s=>({
  notas:comoTexto(s?.notas||comoLista(s?.diario).map(x=>x?.txt).filter(Boolean).join('\n')),
  assin:assinOk(s?.assin?.img)?{img:s.assin.img,nome:comoTexto(s.assin.nome),doc:comoTexto(s.assin.doc),quando:comoTexto(s.assin.quando),base:comoTexto(s.assin.base)}:null,
  fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg),item:comoTexto(f.item)})).slice(0,MAX_FOTOS),
+ rel:limpaOpc(s?.rel),
  relId:comoTexto(s?.relId),orig:comoTexto(s?.orig),gerado:comoTexto(s?.gerado),oculto:!!s?.oculto,criado:+s?.criado||Date.now()
 });
+/* opções do relatório que também dá para preencher pelo checklist */
+const OPCOES=['data','relTipo','relResp','relSituacao','relTestes','relMed','relRecom','garantia','relEntrega','semAssin'];
+function limpaOpc(o){const r={};
+ for(const k of OPCOES)if(o&&k in o)r[k]=k==='semAssin'?!!o[k]:k==='relMed'?comoLista(o[k]).map(m=>({o:comoTexto(m?.o),a:comoTexto(m?.a),d:comoTexto(m?.d)})):comoTexto(o[k]);
+ return r;
+}
+/* o que aparece no campo: o que foi mudado aqui ou, se não foi, o que está no relatório salvo */
+function opc(s,k){
+ const rel=S.documentos[s.relId];let g=null;try{g=JSON.parse(s.gerado)}catch{}
+ if(k in s.rel&&!(rel&&g&&JSON.stringify(g[k])===JSON.stringify(s.rel[k])))return s.rel[k];
+ return rel?rel[k]:k in s.rel?s.rel[k]:novo('rel')[k];
+}
 /* documentos derivados um do outro (orçamento que virou contrato) contam como um serviço só */
 function gruposDoc(){
  const g={},peso={pro:1,orc:2,ctr:3};
@@ -66,7 +79,7 @@ function situacaoServ(s){
 }
 const barra=s=>`<span class="prog"><i style="width:${totalItens(s)?Math.round(feitos(s)/totalItens(s)*100):0}%"></i></span><span class="mu">${feitos(s)} de ${totalItens(s)} feitos · ${situacaoServ(s)}</span>`;
 /* a assinatura vale para o que estava escrito na hora: se mudar, precisa assinar de novo */
-const baseServ=s=>JSON.stringify([s.titulo.trim(),s.clienteNome.trim(),s.itens.filter(i=>i.feito&&i.t.trim()).map(i=>[i.t.trim(),i.obs.trim()]),s.materiais.trim(),s.notas.trim()]);
+const baseServ=s=>JSON.stringify([s.titulo.trim(),s.clienteNome.trim(),s.itens.filter(i=>i.feito&&i.t.trim()).map(i=>[i.t.trim(),i.obs.trim()]),s.materiais.trim(),s.notas.trim(),...OPCOES.filter(k=>k!=='semAssin'&&k in s.rel).map(k=>[k,s.rel[k]])]);
 const assinado=s=>!!s.assin&&s.assin.base===baseServ(s);
 
 function telaChk(){
@@ -78,11 +91,19 @@ function telaChk(){
  ${ocultos.length?`<details class="card"><summary>Tirados da lista (${ocultos.length})</summary>${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</details>`:''}`;
 }
 const cs=(k,rot,v,ph='')=>`<label>${rot}<input data-s="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
+const det=(id,titulo,corpo)=>`<details class="card" data-det="${id}"${chkDet.has(id)?' open':''}><summary>${titulo}</summary>${corpo}</details>`;
+function opcoesRel(s){
+ const v=k=>esc(opc(s,k)),campoOp=(k,rot,extra='')=>`<label>${rot}<input data-op="${k}" value="${v(k)}" ${extra}></label>`,area=(k,rot,n)=>`<label>${rot}<textarea data-op="${k}" rows="${n}">${v(k)}</textarea></label>`;
+ const lista=(k,rot,ops)=>`<label>${rot}<select data-op="${k}">${[...new Set([...ops,opc(s,k)].filter(Boolean))].map(o=>`<option${opc(s,k)===o?' selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+ return`${campoOp('data','Data de execução','type="date"')}${lista('relTipo','Tipo de serviço',TIPOS_SERV)}${campoOp('relResp','Responsável técnico')}${area('relTestes','O que foi testado',3)}<h3>Medições</h3>${opc(s,'relMed').map((m,i)=>`<div class="item"><label>O que foi medido<input data-om="${i}" data-f="o" value="${esc(m.o)}"></label><div class="g2"><label>Antes<input data-om="${i}" data-f="a" value="${esc(m.a)}"></label><label>Depois<input data-om="${i}" data-f="d" value="${esc(m.d)}"></label></div><button class="o del" data-a="chkRmMed" data-v="${i}">Remover medição</button></div>`).join('')}<button class="o" data-a="chkAddMed">+ Medição</button>${lista('relSituacao','Como ficou na entrega',SITUACOES)}${area('relRecom','Recomendações ao cliente (uma por linha)',3)}${campoOp('garantia','Garantia (dias)','inputmode="numeric"')}${area('relEntrega','Texto de entrega',3)}${S.assinatura?`<label class="chk"><input type="checkbox" data-op="semAssin"${opc(s,'semAssin')?' checked':''}> Sair sem a assinatura da empresa</label>`:''}`;
+}
 function passoMarcar(s){
  return`<div class="card"><h2>O que foi feito</h2><p class="mu">Toque no item quando terminar.</p>${s.itens.map((it,i)=>`<div class="tarefa"><div class="linha"><button class="marca${it.feito?' on':''}" data-a="chkMarca" data-v="${i}" aria-pressed="${it.feito}"><span class="bola">${it.feito?ico('certo',18):''}</span><span>${esc(it.t||'Item sem nome')}</span></button><button class="o mais" data-a="chkNota" data-v="${i}" aria-label="Detalhar ${esc(it.t)}">${ico('caneta',18)}</button></div>${chkNota.has(i)||it.obs?`<textarea data-so="${i}" rows="2" placeholder="Detalhe o que foi feito" aria-label="Detalhe">${esc(it.obs)}</textarea>${chkNota.has(i)?`<button class="o del" data-a="chkRm" data-v="${i}">Remover item</button>`:''}`:''}</div>`).join('')}
+ <div class="chips">${RAPIDOS.filter(r=>!s.itens.some(i=>i.t===r)).map(r=>`<button class="o" data-a="chkChip" data-v="${r}">+ ${r}</button>`).join('')}</div>
  <div class="linha" style="margin-top:10px"><input id="chkItem" placeholder="Outra coisa que foi feita" aria-label="Novo item" enterkeyhint="done"><button class="b" data-a="chkAdd">Incluir</button></div></div>
  <div class="card"><label>Observações (se quiser)<textarea data-s="notas" rows="3" placeholder="ex.: cliente pediu para voltar na sexta">${esc(s.notas)}</textarea></label></div>
- <details class="card"><summary>Mais detalhes do serviço</summary>${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('local','Local',s.local)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label><button class="o del" data-a="chkOcultar">Tirar da lista</button></details>
+ ${det('dados','Mais detalhes do serviço',`${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('clienteDoc','CPF / CNPJ',s.clienteDoc)}${cs('clienteFone','Telefone',s.clienteFone)}${cs('clienteEnd','Endereço',s.clienteEnd)}${cs('clienteEmail','E-mail',s.clienteEmail)}${cs('local','Local',s.local)}${cs('ref','Referência',s.ref)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label><button class="o del" data-a="chkOcultar">Tirar da lista</button>`)}
+ ${det('opc','Mais opções do relatório',opcoesRel(s))}
  <button class="b grande" data-a="chkPasso" data-v="2">Continuar para as fotos</button>`;
 }
 /* as fotos ficam dentro de cada serviço: antes, durante e depois */
@@ -113,8 +134,9 @@ function passoAssinar(s){
 function telaServ(k,s){
  return`<button class="o limpa" data-a="chkLista" style="margin:0 0 12px">Voltar para a lista</button>
  <div class="card"><b>${esc(s.titulo||'Serviço sem nome')}</b><div class="mu">${esc([s.clienteNome,s.ref].filter(Boolean).join(' · '))}</div>${barra(s)}</div>
- <div class="sub">${['Marcar','Fotos','Assinar'].map((r,i)=>`<button class="${chkPasso===i+1?'on':''}" data-a="chkPasso" data-v="${i+1}">${i+1}. ${r}</button>`).join('')}</div>
- ${[passoMarcar,passoFotos,passoAssinar][chkPasso-1](s)}`;
+ ${chkVer?`<button class="b grande" data-a="chkVer">Voltar ao checklist</button><div id="chkPrev"><p class="mu">Montando a prévia…</p></div>${(queueMicrotask(desenhaPrevia),'')}`:`<div class="sub">${['Marcar','Fotos','Assinar'].map((r,i)=>`<button class="${chkPasso===i+1?'on':''}" data-a="chkPasso" data-v="${i+1}">${i+1}. ${r}</button>`).join('')}</div>
+ <button class="o grande" data-a="chkVer" style="margin-bottom:12px">Ver prévia do relatório</button>
+ ${[passoMarcar,passoFotos,passoAssinar][chkPasso-1](s)}`}`;
 }
 /* monta o relatório com o que está no checklist e já salva */
 /* só troca no relatório o que mudou no checklist desde a última vez; o que foi ajustado na aba Documento fica.
@@ -136,26 +158,41 @@ function juntaRel(o,g,ultimo,existe,assinouAgora){
  o.fotos=[...g.fotos.filter(f=>!antes.has(f.id)||atual.has(f.id)).map(f=>atual.has(f.id)&&igual(f,antes.get(f.id))?atual.get(f.id):f),
   ...o.fotos.filter(f=>!antes.has(f.id)&&!novas.has(f.id))].slice(0,MAX_FOTOS);
 }
-async function geraRelatorio(k){
- const s=pegaServ(k),itens=s.itens.filter(i=>i.feito&&i.t.trim());
- if(!itens.length){msg('Marque no checklist pelo menos um item feito.');return false}
+/* o relatório como ficaria agora, sem salvar nada */
+function montaRel(s,k){
+ const itens=s.itens.filter(i=>i.feito&&i.t.trim());
  const antigo=S.documentos[s.relId],o=antigo?normaliza(structuredClone(antigo)):novo('rel');
  const linha=t=>t.trim().replace(/\s*\n\s*/g,' '),a=assinado(s)?s.assin:null;
- const gerado={clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo.trim()||itens[0].t,relProblema:s.problema,
-  relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,relDiario:s.notas,fotos:fotosDoRel(s)};
+ const gerado={clienteNome:s.clienteNome,clienteDoc:s.clienteDoc,clienteEnd:s.clienteEnd,clienteFone:s.clienteFone,clienteEmail:s.clienteEmail,semCliente:!s.clienteNome.trim(),local:s.local,relRef:s.ref,relTitulo:s.titulo.trim()||itens[0]?.t||'',relProblema:s.problema,
+  relServicos:itens.map(i=>linha(i.t)+(i.obs.trim()?' - '+linha(i.obs):'')).join('\n'),relMateriais:s.materiais,relDiario:s.notas,fotos:fotosDoRel(s),...structuredClone(s.rel)};
+ if(!gerado.data)delete gerado.data;
  const nova=!!a&&a.img!==o.assinCli;
  juntaRel(o,gerado,antigo?s.gerado:null,!!antigo,nova);
  if(nova)o.ed={};
  Object.assign(o,{origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliDoc:a?.doc||'',assinCliData:a?.quando||''});
  /* a assinatura vale para o que está no checklist, que foi o que o contratante viu */
  o.assinCliBase=a?baseRel({...o,...gerado,ed:{}}):'';
+ return{o,gerado};
+}
+async function geraRelatorio(k){
+ const s=pegaServ(k);
+ if(!s.itens.some(i=>i.feito&&i.t.trim())){msg('Marque no checklist pelo menos um item feito.');return false}
+ const{o,gerado}=montaRel(s,k);
  s.gerado=JSON.stringify(gerado);
  D=o;lsSet(DR,D);
  if(!await carregaFotosRel(o)){msg('Algumas fotos não carregaram. Confira a internet e tente de novo.');return false}
  if(!await salvarDoc())return false;
  s.relId=o.id;pegaServ(k).relId=o.id;return salvaServ(k);
 }
-async function abreServ(k){chkAberto=k;chkPasso=1;chkNota.clear();chkGrupos.clear();chkGrupos.add(0);render();scrollTo(0,0);await carregaFotosRel(servicos()[k]);if(chkAberto===k&&tab==='chk'&&chkPasso===2&&!document.activeElement?.matches('input,textarea'))render()}
+/* a prévia é redesenhada sempre que a tela é refeita */
+async function desenhaPrevia(){
+ const el=$('#chkPrev');if(!el||el.dataset.feito)return;el.dataset.feito=1;
+ try{const s=pegaServ(chkAberto),{o}=montaRel(s,chkAberto);
+  await carregaFotosRel(o);const tmp=document.createElement('div');await previa(blocos(o),tmp);
+  if(el.isConnected)el.replaceChildren(...tmp.children)}
+ catch(x){console.error(x);el.textContent='Não consegui montar a prévia. Tente de novo.'}
+}
+async function abreServ(k){chkAberto=k;chkPasso=1;chkVer=false;chkDet.clear();chkNota.clear();chkGrupos.clear();chkGrupos.add(0);render();scrollTo(0,0);await carregaFotosRel(servicos()[k]);if(chkAberto===k&&tab==='chk'&&chkPasso===2&&!document.activeElement?.matches('input,textarea'))render()}
 async function addFotosServ(k,arqs,fase,n){
  const item=pegaServ(k).itens[n]?.id||'';
  for(const a of arqs){
@@ -178,7 +215,7 @@ async function relDoServico(){
  const antes=D;if(!await geraRelatorio(k)){voltaRascunho(antes);return true}
  tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' criado com o checklist.');return true;
 }
-const irPasso=n=>{chkPasso=n;render();scrollTo(0,0)};
+const irPasso=n=>{chkPasso=n;chkVer=false;render();scrollTo(0,0)};
 async function acaoChk(a,v){
  const k=chkAberto;
  if(a==='chkAbrir'){abreServ(v);return true}
@@ -188,6 +225,7 @@ async function acaoChk(a,v){
  if(a==='chkVoltar'){pegaServ(v).oculto=false;await salvaServ(v);render();return true}
  if(!/^chk/.test(a))return false;
  const s=pegaServ(k);if(!s)return true;
+ if(a==='chkVer'){chkVer=!chkVer;render();scrollTo(0,0);return true}
  if(a==='chkPasso'){irPasso(+v);if(+v>1){await carregaFotosRel(s);if(chkPasso===2)render()}return true}
  if(a==='chkAssinar'){const c=$('#pad'),nome=$('#chkQuem').value.trim().replace(/\s+/g,' '),doc=$('#chkDocQuem').value.trim();
   if(nome.split(' ').length<2){msg('Escreva o nome completo de quem está assinando.');return true}
@@ -202,6 +240,9 @@ async function acaoChk(a,v){
   if(v==='ver'){tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' salvo. Confira à vontade.');avisaAssin()}else{await gera(v);avisaAssin();voltaRascunho(antes)}
   return true}
  if(a==='chkAdd'){const t=$('#chkItem').value.trim();if(!t){msg('Escreva o que foi feito.');return true}s.itens.push({id:uid(),t,feito:true,obs:''})}
+ else if(a==='chkChip')s.itens.push({id:uid(),t:v,feito:true,obs:''});
+ else if(a==='chkAddMed')s.rel.relMed=[...structuredClone(opc(s,'relMed')),{o:'',a:'',d:''}];
+ else if(a==='chkRmMed'){const m=structuredClone(opc(s,'relMed'));m.splice(+v,1);s.rel.relMed=m}
  else if(a==='chkMarca')s.itens[v].feito=!s.itens[v].feito;
  else if(a==='chkNota'){chkNota.has(+v)?chkNota.delete(+v):chkNota.add(+v);render();if(chkNota.has(+v))$(`[data-so="${v}"]`)?.focus();return true}
  else if(a==='chkRm'){s.itens.splice(+v,1);chkNota.clear();chkGrupos.clear()}
@@ -210,14 +251,17 @@ async function acaoChk(a,v){
  else if(a==='chkReassinar')s.assin=null;
  else if(a==='chkOcultar'){const b=$('[data-a=chkOcultar]');if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Toque de novo';return true}s.oculto=true;chkAberto=''}
  /* mostra na hora; grava em seguida */
- const aberto=$('details[open]');render();if(aberto&&chkAberto)$('details').open=true;
+ render();
  salvaServ(k);return true;
 }
 /* guarda na memória enquanto digita; grava na nuvem ao sair do campo */
-const CAMPOS_S=['s','so','sl'];
+const CAMPOS_S=['s','so','sl','op','om'];
 document.addEventListener('input',e=>{const t=e.target.dataset;if(!chkAberto||!CAMPOS_S.some(c=>t[c]!==undefined))return;
  const s=pegaServ(chkAberto),v=e.target.value;
- if(t.s!==undefined)s[t.s]=v;else if(t.so!==undefined)s.itens[t.so].obs=v;else s.fotos[t.sl].leg=v;});
+ if(t.s!==undefined)s[t.s]=v;else if(t.so!==undefined)s.itens[t.so].obs=v;else if(t.sl!==undefined)s.fotos[t.sl].leg=v;
+ else if(t.op!==undefined)s.rel[t.op]=t.op==='semAssin'?e.target.checked:v;
+ else{const m=structuredClone(opc(s,'relMed'));m[t.om][t.f]=v;s.rel.relMed=m}});
+document.addEventListener('toggle',e=>{const id=e.target.dataset?.det;if(id)e.target.open?chkDet.add(id):chkDet.delete(id)},true);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='chkItem'){e.preventDefault();$('[data-a=chkAdd]').click()}});
 document.addEventListener('change',e=>{const el=e.target,t=el.dataset,k=chkAberto;if(!k)return;
  if(t.sup){const a=[...el.files];el.value='';addFotosServ(k,a,t.sup,+t.si)}
