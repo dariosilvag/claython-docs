@@ -25,18 +25,30 @@ let edTrechos=[];
 async function mostraPrevia(){
  const p=$('#prev');await previa(blocos(D),p);
  const n=Object.keys(D.ed||{}).length;
- p.insertAdjacentHTML('afterbegin',`<div class="row acoes"><button class="b" data-a="editarTxt">Editar texto</button>${n?'<button class="o" data-a="originalTxt">Voltar ao texto original</button>':''}</div>`);enfeitar();
+ p.insertAdjacentHTML('afterbegin',`<p class="mu">Toque no documento para editar o texto.</p><div class="row acoes">${gerado()&&tab==='doc'?'':'<button class="b" data-a="editarTxt">Editar no documento</button>'}${n?'<button class="o" data-a="originalTxt">Voltar ao texto original</button>':''}</div>`);enfeitar();
 }
+/* o documento aberto como folha: cada texto é editado no próprio lugar */
+/* o que não é texto corrido aparece como está; muda em Alterar dados */
+const fixo=(k,a)=>k==='t'?`<div class="e-fixo">${a.map(r=>`<p>${esc(r[0]+'. '+r[1]+' · '+r[2]+' · '+r[4])}</p>`).join('')}</div>`
+ :k==='tot'?`<div class="e-fixo">${a.map(r=>`<p>${esc(r[0]+': '+r[1])}</p>`).join('')}</div>`
+ :k==='dest'||k==='dir'||k==='sub'?`<p class="e-sub">${esc(a)}</p>`
+ :k==='fotos'?'<p class="e-fixo">Fotos (mude em Alterar dados)</p>':k==='sig'?'<p class="e-fixo">Assinatura</p>':'';
 function mostraEditor(){
- const p=$('#prev');edTrechos=trechos(blocosBase(D));
- p.innerHTML=`<div class="card"><h2>Editar texto</h2><p class="mu">Mude o que quiser. Apague todo o texto de um trecho para tirá-lo do documento. Valores e itens se mudam no formulário.</p>${edTrechos.map((x,i)=>{const v=D.ed?.[x.c]??x.t;return`<label>${esc(x.rot)}<textarea data-ed="${i}" rows="${Math.min(10,Math.max(1,Math.ceil(v.length/45)))}">${esc(v)}</textarea></label>`}).join('')}<div class="row acoes"><button class="b" data-a="aplicarTxt">Aplicar</button><button class="o" data-a="cancelarTxt">Cancelar</button></div></div>`;
+ const p=$('#prev'),B=blocosBase(D);edTrechos=trechos(B);let i=0;
+ const campo=(cls,rot)=>{const x=edTrechos[i],v=D.ed?.[x.c]??x.t;return`<div class="${cls}" contenteditable="true" role="textbox" aria-multiline="true" aria-label="${esc(rot)}" data-ed="${i++}">${esc(v)}</div>`};
+ const corpo=B.map(([k,a])=>k==='title'?campo('e-tit','Título'):k==='h'?campo('e-h','Subtítulo'):k==='p'?campo('e-p','Texto'):k==='kv'?a.map(([rot])=>`<div class="e-kv"><b>${esc(rot)}</b>${campo('e-v',rot)}</div>`).join(''):fixo(k,a)).join('');
+ p.innerHTML=`<div class="editor"><p class="mu">Toque em qualquer texto e escreva. Apague tudo de um trecho para tirá-lo do documento.</p><div class="papel">${corpo}</div><div class="row acoes barra-ed"><button class="b" data-a="aplicarTxt">Salvar texto</button><button class="o" data-a="cancelarTxt">Cancelar</button></div></div>`;
  p.style.display='block';enfeitar();p.scrollIntoView();
 }
+/* tocar na folha da prévia abre a edição */
+document.addEventListener('click',e=>{if(e.target.matches('#prev canvas.folha')&&D.tipo!=='apr')mostraEditor()});
+/* colar entra como texto puro */
+document.addEventListener('paste',e=>{if(!e.target.closest?.('.papel [data-ed]'))return;e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))});
 async function aplicaEditor(){
  const ed={};
- document.querySelectorAll('[data-ed]').forEach(t=>{const x=edTrechos[t.dataset.ed];if(t.value!==x.t)ed[x.c]=t.value});
+ document.querySelectorAll('[data-ed]').forEach(t=>{const x=edTrechos[t.dataset.ed],v=t.innerText.replace(/\u00a0/g,' ').replace(/\n$/,'');if(v!==x.t)ed[x.c]=v});
  D.ed=ed;lsSet(DR,D);
- if(S.documentos[D.id]){if(!await salvarDoc())return;msg('Texto alterado e salvo.')}else msg('Texto alterado. Aperte Salvar para guardar.');
+ if(S.documentos[D.id]){if(!await salvarDoc())return;msg('Texto alterado e salvo.')}else msg('Texto alterado. Toque em Gerar documento para guardar.');
  await mostraPrevia();$('#prev').scrollIntoView();
 }
 

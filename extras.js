@@ -4,8 +4,8 @@ const REL={
  relTestes:'Após a conclusão dos serviços, foram verificados os componentes e o funcionamento do equipamento.',
  relEntrega:'Por meio deste relatório, registramos a conclusão dos serviços descritos, entregues ao cliente.'
 };
-const extrasPadrao=()=>({modal:'avulso',status:'',relTipo:'Manutenção corretiva',relProblema:'',relSituacao:'Funcionando normalmente',relMed:[],ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',relDiario:'',...REL});
-const EXTRA_TXT=['relTipo','relProblema','relSituacao','ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relDiario','origem','assinCli','assinCliNome','assinCliDoc','assinCliData','assinCliBase','relTestes','relEntrega','local','garantia','valorRec','forma'];
+const extrasPadrao=()=>({apelido:'',modal:'avulso',status:'',relTipo:'Manutenção corretiva',relProblema:'',relSituacao:'Funcionando normalmente',relMed:[],ctrId:'',meses:'12',diaVenc:'10',parcela:'1',clausulas:[],fotos:[],relTitulo:'',relRef:'',relResp:S.empresa?.resp||'',relServicos:'',relMateriais:'',relMedicoes:'',relRecom:'',relDiario:'',...REL});
+const EXTRA_TXT=['apelido','relTipo','relProblema','relSituacao','ctrId','meses','diaVenc','parcela','relTitulo','relRef','relResp','relServicos','relMateriais','relMedicoes','relRecom','relDiario','origem','assinCli','assinCliNome','assinCliDoc','assinCliData','assinCliBase','relTestes','relEntrega','local','garantia','valorRec','forma'];
 function normalizaExtras(d){
  for(const k of EXTRA_TXT)d[k]=String(d[k]??'');
  if(d.modal!=='mensal')d.modal='avulso';
