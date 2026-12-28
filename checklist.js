@@ -171,7 +171,8 @@ function montaRel(s,k){
  if(nova)o.ed={};
  Object.assign(o,{origem:k,assinCli:a?.img||'',assinCliNome:a?.nome||'',assinCliDoc:a?.doc||'',assinCliData:a?.quando||''});
  /* a assinatura vale para o que está no checklist, que foi o que o contratante viu */
- o.assinCliBase=a?baseRel({...o,...gerado,ed:{}}):'';
+ /* reenviar não revalida um relatório que foi mudado depois de assinado */
+ o.assinCliBase=!a?'':!nova&&o.assinCliBase?o.assinCliBase:baseRel({...o,...gerado,ed:{}});
  return{o,gerado};
 }
 async function geraRelatorio(k){
