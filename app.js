@@ -1,7 +1,7 @@
 'use strict';
 const EMP={razao:'69 922 727 CLAYTHON ROBERT BARROSO',fantasia:'Claython Robert',resp:'Claython Robert Barroso',cnpj:'69.922.727/0001-22',endereco:'',cidade:'Manaus/AM',email:'claythonrobert@gmail.com',fone:'(92) 99439-4385',banco:'',agencia:'',conta:'',pix:'69.922.727/0001-22'};
 const TIPOS={orc:['ORC','Orçamento'],pro:['PRO','Proposta'],ctr:['CTR','Contrato'],rec:['REC','Recibo'],rel:['REL','Relatório de entrega'],apr:['APR','Apresentação']};
-const S={empresa:{...EMP},clientes:{},itens:{},documentos:{},cases:{},lanc:{},servicos:{},assinatura:'',pref:{}};
+const S={empresa:{...EMP},clientes:{},itens:{},documentos:{},cases:{},lanc:{},servicos:{},agenda:{},estoque:{},custos:{},assinatura:'',pref:{}};
 const assinOk=a=>typeof a==='string'&&a.startsWith('data:image/png;base64,')&&a.length<200000;
 let db=null,dl=null,pronto=false,tab='doc',D;
 const $=(q,e=document)=>e.querySelector(q);
@@ -48,7 +48,7 @@ async function iniciar(){
  try{if(window.claude?.use){dl=await window.claude.use('downloads');db=await window.claude.use('db')}}catch{}
  if(noSite){await autenticar();db=Nuvem.db}
  try{
-  if(db){for(const c of['clientes','itens','documentos','cases','lanc','servicos']){const q=await db.collection(c).get();q.docs.forEach(x=>S[c][x.id]={...x.data()})}
+  if(db){for(const c of['clientes','itens','documentos','cases','lanc','servicos','agenda','estoque','custos']){const q=await db.collection(c).get();q.docs.forEach(x=>S[c][x.id]={...x.data()})}
    const e=await db.doc('config/empresa').get();if(e.exists)S.empresa={...EMP,...e.data()};
    const a=await db.doc('config/assinatura').get();if(a.exists&&assinOk(a.data().img))S.assinatura=a.data().img;
    const pf=await db.doc('config/preferencias').get();if(pf.exists)S.pref={...pf.data()}}
@@ -67,7 +67,7 @@ async function iniciar(){
 /* o que já estava salvo no aparelho sobe para a nuvem na primeira entrada */
 async function trazerDoAparelho(){
  const velho=lsGet(LS);if(!velho||lsGet('cr-migrado'))return;
- for(const c of['clientes','itens','documentos','cases','lanc','servicos'])for(const[id,o]of Object.entries(velho[c]||{}))if(!S[c][id]){await db.doc(c+'/'+id).set(o);S[c][id]=o}
+ for(const c of['clientes','itens','documentos','cases','lanc','servicos','agenda','estoque','custos'])for(const[id,o]of Object.entries(velho[c]||{}))if(!S[c][id]){await db.doc(c+'/'+id).set(o);S[c][id]=o}
  const tem=async p=>(await db.doc(p).get()).exists;
  if(velho.empresa&&!await tem('config/empresa')){await db.doc('config/empresa').set(velho.empresa);S.empresa={...EMP,...velho.empresa}}
  if(Object.keys(velho.pref||{}).length&&!await tem('config/preferencias')){await db.doc('config/preferencias').set(velho.pref);S.pref={...velho.pref}}
@@ -352,10 +352,10 @@ function telaCfg(){const t=temaAtual(),p=S.pref;return`<div class="card"><h2>Apa
 <div class="card"><h2>Empresa e assinatura</h2><p class="mu">Dados, conta, PIX e assinatura que saem nos documentos.</p><button class="o" data-a="aba" data-v="emp">Abrir dados da empresa</button></div>
 <div class="card"><h2>Ajuda${noSite?' e acesso':''}</h2><div class="row"><button class="o" data-a="tutorial">Ver o tutorial</button>${noSite?'<button class="o" data-a="sair">Sair</button>':''}</div></div>
 <div class="card"><h2>Cópia de segurança</h2><div class="row"><button class="o" data-a="exportar">Baixar backup</button></div><label style="margin-top:10px">Restaurar backup (.json)<input type="file" id="imp" accept=".json,application/json"></label></div>`}
-const ABAS={mod:['Modelos',telaMod],doc:['Documento',telaDoc],chk:['Checklist',telaChk],fin:['Financeiro',telaFin],hist:['Histórico',telaHist],cli:['Clientes',telaCli],itens:['Catálogo',telaItens],posts:['Posts',telaPosts],emp:['Empresa',telaEmp]};
+const ABAS={agenda:['Agenda',telaAgenda],margem:['Margem de lucro',telaMargem],estoque:['Estoque',telaEstoque],mod:['Modelos',telaMod],doc:['Documento',telaDoc],chk:['Checklist',telaChk],fin:['Financeiro',telaFin],hist:['Histórico',telaHist],cli:['Clientes',telaCli],itens:['Catálogo',telaItens],posts:['Posts',telaPosts],emp:['Empresa',telaEmp]};
 /* menu enxuto: cada grupo reúne telas que já existiam */
-const MENU={doc:['Documento',['doc','hist','mod']],chk:['Checklist',['chk']],fin:['Financeiro',['fin']],posts:['Posts',['posts']],cad:['Cadastros',['cli','itens','emp']]};
-const SUB={mod:'Modelos',doc:'Novo documento',hist:'Salvos',cli:'Clientes',itens:'Catálogo',emp:'Empresa'};
+const MENU={doc:['Documento',['doc','hist','mod']],chk:['Checklist',['chk','agenda']],fin:['Financeiro',['fin','margem','estoque']],posts:['Posts',['posts']],cad:['Cadastros',['cli','itens','emp']]};
+const SUB={chk:'Serviços',agenda:'Agenda',fin:'Lançamentos',margem:'Margem',estoque:'Estoque',mod:'Modelos',doc:'Novo documento',hist:'Salvos',cli:'Clientes',itens:'Catálogo',emp:'Empresa'};
 function ligaPad(){const c=$('#pad');if(!c)return;const g=c.getContext('2d');g.lineWidth=5;g.lineCap=g.lineJoin='round';g.strokeStyle='#06283D';let on=false;
  const pos=e=>{const b=c.getBoundingClientRect();return[(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]};
  c.onpointerdown=e=>{on=true;c.setPointerCapture(e.pointerId);const[x,y]=pos(e);g.beginPath();g.moveTo(x,y)};c.onpointermove=e=>{if(!on)return;g.lineTo(...pos(e));g.stroke();c.dataset.sujo=1};c.onpointerup=c.onpointercancel=()=>on=false}
@@ -399,7 +399,7 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='fotoAssin'&&e.target.files[0]){const u=URL.createObjectURL(e.target.files[0]);try{const i=await carrega(u),k=Math.min(1,1200/Math.max(i.width,i.height));await salvarAssin(recorta(i,Math.round(i.width*k),Math.round(i.height*k))||'x')}catch{msg('Não consegui abrir essa imagem.')}finally{URL.revokeObjectURL(u);delete imagens[u]}return}
  if(e.target.id!=='imp'||!e.target.files[0])return;
  try{const j=JSON.parse(await e.target.files[0].text());if(!j.documentos||!j.clientes)throw 0;
-  for(const c of['clientes','itens','documentos','cases','lanc','servicos'])for(const[id,o]of Object.entries(c==='lanc'&&db?.parcelas?{}:j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='servicos'?limpaServ(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
+  for(const c of['clientes','itens','documentos','cases','lanc','servicos','agenda','estoque','custos'])for(const[id,o]of Object.entries(c==='lanc'&&db?.parcelas?{}:j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='servicos'?limpaServ(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
   if(db?.parcelas)await restauraLanc(j.lanc);await restauraFotos(j.fotos);
   if(j.empresa)await salvarEmpresa({...EMP,...j.empresa});if(assinOk(j.assinatura))await salvarAssin(j.assinatura);msg('Backup restaurado.');render()}catch{msg('Arquivo de backup inválido ou restauração incompleta.')}
 });
