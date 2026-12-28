@@ -249,6 +249,8 @@ const avisoParcelas=()=>parcelasNovas?` ${parcelasNovas} mensalidades lançadas 
 async function salvarDoc(){
  const e=validar(D);if(e){msg(e);return false}
  /* mensalidade que não está no Financeiro: o recibo diria uma parcela e o dinheiro ficaria em outra */
+ /* recibo de outro cliente não dá baixa no contrato do primeiro */
+ if(D.tipo==='rec'&&D.ctrId){const de=String(S.documentos[D.ctrId]?.clienteNome||'').trim().toLowerCase(),para=D.semCliente?'':D.clienteNome.trim().toLowerCase();if(de&&para&&de!==para)D.ctrId=''}
  if(D.tipo==='rec'&&D.modal==='mensal'&&D.ctrId&&S.documentos[D.ctrId]?.mens){const p=Math.max(1,Math.round(num(D.parcela))||1);if(!S.lanc[D.ctrId+'m'+p]){msg(`A mensalidade ${p} desse contrato não está no Financeiro. Confira o número da parcela.`);return false}}
   if(!D.numero||!D.numero.startsWith(TIPOS[D.tipo][0])||Object.entries(S.documentos).some(([i,x])=>i!==D.id&&x.numero===D.numero)){
   if(db){try{const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}catch{msg('Sem conexão para numerar o documento. Tente de novo.');return false}}
@@ -410,7 +412,7 @@ let ocupado=false;
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;if(a==='aba'){tab=v;if(v==='chk')chkAberto='';render();return}if(ocupado)return;ocupado=true;
  try{
-  if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){D.id=uid();D.numero=''}D.tipo=v;D.ed={};D.ctrId='';D.mens=null;lsSet(DR,D);render()}}
+  if(a==='tipo'){if(v!==D.tipo){if(S.documentos[D.id]){Object.assign(D,{origem:D.origem||D.id,id:uid(),numero:'',apelido:'',assinCli:'',assinCliNome:'',assinCliDoc:'',assinCliData:'',assinCliBase:''})}D.tipo=v;D.ed={};D.ctrId='';D.mens=null;lsSet(DR,D);render()}}
   else if(a==='tema'){lsSet('cr-tema',v);aplicaTema();render()}
   else if(a==='salvarPref'){await salvarPref({...S.pref,...Object.fromEntries([...document.querySelectorAll('[data-cf]')].map(x=>[x.dataset.cf,x.value.trim()]))})}
   else if(a==='aprPadrao'){if(!pronto)msg('Aguarde o carregamento.');else{const p={...S.pref,...Object.fromEntries(APR_K.map(k=>[k,D[k]]))};try{if(db)await db.doc('config/preferencias').set(p);else if(!lsSet(LS,{...S,pref:p}))throw 0;S.pref=p;msg('Textos padrão salvos.')}catch{msg('Não foi possível salvar.')}}}
@@ -452,7 +454,7 @@ document.addEventListener('click',async e=>{
   else if(a==='nomeSalvar')await renomeia(v);
   else if(a==='abrir'){altera('');D=normaliza(structuredClone(S.documentos[v]));lsSet(DR,D);tab='doc';render();if(D.tipo==='rel'){const d=D;await carregaFotosRel(d);if(D===d&&tab==='doc')render()}}
   else if(a==='usar'){const c=S.clientes[v];D=novo('orc');Object.assign(D,{clienteNome:c.nome,clienteDoc:c.doc,clienteEnd:c.end,clienteFone:c.fone,clienteEmail:c.email});tab='doc';render()}
-  else if(a==='excluir'){if(b.dataset.ok){const m=b.dataset.col==='documentos'&&S.documentos[v]?.mens;if(m)await lancaParcelas(v,m,null);await gravar(b.dataset.col,v,null);render()}else{b.dataset.ok=1;b.textContent='Toque de novo'}}
+  else if(a==='excluir'){const rec=b.dataset.col==='documentos'&&S.documentos[v]?.tipo==='rec'&&!!S.lanc[v];if(b.dataset.ok){const m=b.dataset.col==='documentos'&&S.documentos[v]?.mens;if(m)await lancaParcelas(v,m,null);if(rec)await gravar('lanc',v,null);await gravar(b.dataset.col,v,null);render()}else{b.dataset.ok=1;b.textContent=rec?'Apaga o recebimento. Toque de novo':'Toque de novo'}}
   else if(a==='addCat'){const d=$('#nDesc').value.trim(),val=$('#nVal').value;if(!d||num(val)<=0)msg('Informe descrição e valor.');else{await gravar('itens',uid(),{cat:$('#nCat').value,desc:d,un:$('#nUn').value||'un',valor:val});render()}}
   else if(a==='limparPad'){const c=$('#pad');c.getContext('2d').clearRect(0,0,c.width,c.height);delete c.dataset.sujo}
   else if(a==='salvarPad'){const c=$('#pad');if(!c.dataset.sujo)msg('Desenhe a assinatura primeiro.');else await salvarAssin(recorta(c,c.width,c.height)||'x')}
