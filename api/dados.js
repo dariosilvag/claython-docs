@@ -1,6 +1,7 @@
 const L = require('./_loja');
 const P = require('./_parcelas');
-const COLECOES = ['clientes', 'itens', 'documentos', 'cases', 'lanc', 'servicos', 'agenda', 'estoque', 'custos', 'config'];
+const E = require('./_equipe');
+const COLECOES = ['clientes', 'itens', 'documentos', 'cases', 'lanc', 'servicos', 'agenda', 'estoque', 'custos', 'chkmod','equip', 'config'];
 const LIMITE = 4_000_000; /* cada coleção precisa caber na resposta de uma função */
 
 module.exports = async (req, res) => {
@@ -57,6 +58,13 @@ module.exports = async (req, res) => {
     const idOk = i => typeof i === 'string' && /^[a-z0-9]{1,60}$/i.test(i) && !(i in Object.prototype);
     const objOk = o => o === null || (typeof o === 'object' && !Array.isArray(o));
     if (!COLECOES.includes(col) || !Array.isArray(ops) || !ops.length || ops.length > 100 || !ops.every(o => o && idOk(o.id) && objOk(o.obj))) return fim(400, { erro: 'Pedido inválido.' });
+    /* marca: só cor em #RRGGBB e logotipo PNG pequeno (o navegador já converte antes de enviar) */
+    for (const o of col === 'config' ? ops : []) {
+      if (o.id !== 'marca' || o.obj === null) continue;
+      const { cor = '', logo = '' } = o.obj;
+      if ((cor !== '' && !E.corOk(cor)) || (logo !== '' && !E.logoOk(logo))) return fim(400, { erro: 'Marca inválida: use uma cor e um logotipo PNG de até 150 mil caracteres.' });
+      o.obj = { cor, logo };
+    }
     let recusa = null;
     await L.alterar(`dados/${col}.json`, atual => {
       const todos = { ...(atual || {}) };
@@ -67,7 +75,7 @@ module.exports = async (req, res) => {
         if (o.obj === null) { delete todos[o.id]; continue; }
         const numero = col === 'documentos' && o.obj.numero;
         if (numero && todos[o.id]?.numero !== numero && Object.entries(todos).some(([k, d]) => k !== o.id && d.numero === numero)) recusa = [409, 'Esse número acabou de ser usado em outro aparelho. Toque de novo para salvar.'];
-        todos[o.id] = o.obj;
+        todos[o.id] = col === 'documentos' ? E.protege(todos[o.id], o.obj) : o.obj;
       }
       if (!recusa && ops.some(o => o.obj !== null) && Buffer.byteLength(JSON.stringify(todos)) > LIMITE) recusa = [413, 'Espaço cheio nesta área. Apague itens antigos (ou fotos de cases).'];
       return recusa ? undefined : todos;

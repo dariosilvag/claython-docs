@@ -167,7 +167,7 @@ const lib=(arq,nome)=>libs[arq]||(libs[arq]=new Promise((ok,no)=>{const s=docume
 const bytes=u=>Uint8Array.from(atob(u.slice(u.indexOf(',')+1)),c=>c.charCodeAt(0));
 
 async function wordDoc(B){
- const X=await lib('docx.umd.js','docx'),A=window.ASSETS,E=S.empresa,AZUL='0E345C',NAVY='06283D',CREME='EAF6F7',LINHA='CCE5E9';
+ const X=await lib('docx.umd.js','docx'),A=window.ASSETS,E=S.empresa,K=coresMarca(),AZUL=K.meio.slice(1),NAVY=K.m2.slice(1),CREME=K.creme.slice(1),LINHA=K.linha.slice(1);
  const W=9640,t=(text,o={})=>new X.TextRun({text:String(text),...o}),P=(runs,o={})=>new X.Paragraph({children:[].concat(runs),...o});
  const img=async(src,maxW,maxH)=>{const i=await carrega(src),k=Math.min(maxW/i.width,maxH/i.height);return new X.ImageRun({type:src.startsWith('data:image/png')?'png':'jpg',data:bytes(src),transformation:{width:Math.round(i.width*k),height:Math.round(i.height*k)}})};
  const sem={style:X.BorderStyle.NONE,size:0,color:'FFFFFF'},fio={style:X.BorderStyle.SINGLE,size:4,color:LINHA};
@@ -283,6 +283,7 @@ function resumoOrc(){
 function situacaoHtml(id,d){
  if(d.tipo!=='orc')return'';
  const f=foneDe(d),cobra=`Olá${d.semCliente||!d.clienteNome?'':', '+d.clienteNome.trim()}! Aqui é da ${S.empresa.fantasia}. Passando para saber se você conseguiu ver o orçamento ${d.numero}, no valor de ${brl(total(d))}${d.modal==='mensal'?' por mês':''}. Posso ajudar em alguma dúvida?`;
- return`<div class="sit"><span class="tag ${d.status==='aprovado'?'ok':vencido(d)||d.status==='recusado'?'ruim':''}">${vencido(d)?'Vencido':SITUACAO[d.status]}</span><select data-st="${esc(id)}" aria-label="Situação do orçamento ${esc(d.numero)}">${Object.entries(SITUACAO).map(([k,v])=>`<option value="${k}"${d.status===k?' selected':''}>${v}</option>`).join('')}</select>${emAberto(d)&&f?`<a class="o zap" href="${esc(linkZap(f,cobra))}" target="_blank" rel="noopener">Cobrar resposta</a>`:''}</div>`;
+ const ap=d.aprovacao,registro=ap?`<div class="mu">Cliente aprovou: ${esc(ap.nome)}, ${new Date(ap.quando).toLocaleDateString('pt-BR')}, ${brl(ap.total)}${ap.alterado?'. O orçamento mudou depois: peça nova aprovação.':''}</div>`:'';
+ return`${registro}<div class="sit"><span class="tag ${d.status==='aprovado'?'ok':vencido(d)||d.status==='recusado'?'ruim':''}">${vencido(d)?'Vencido':SITUACAO[d.status]}</span><select data-st="${esc(id)}" aria-label="Situação do orçamento ${esc(d.numero)}">${Object.entries(SITUACAO).map(([k,v])=>`<option value="${k}"${d.status===k?' selected':''}>${v}</option>`).join('')}</select>${emAberto(d)&&f?`<a class="o zap" href="${esc(linkZap(f,cobra))}" target="_blank" rel="noopener">Cobrar resposta</a>`:''}</div>`;
 }
 document.addEventListener('change',async e=>{const id=e.target.dataset.st;if(!id)return;try{await marcaSituacao(id,e.target.value)}catch{}render()});

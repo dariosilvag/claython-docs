@@ -6,11 +6,11 @@ const comoTexto=v=>String(v??'');
 const comoLista=v=>Array.isArray(v)?v:[];
 const limpaServ=s=>({
  titulo:comoTexto(s?.titulo),clienteNome:comoTexto(s?.clienteNome),clienteDoc:comoTexto(s?.clienteDoc),clienteEnd:comoTexto(s?.clienteEnd),clienteFone:comoTexto(s?.clienteFone),clienteEmail:comoTexto(s?.clienteEmail),
- local:comoTexto(s?.local),ref:comoTexto(s?.ref),problema:comoTexto(s?.problema),materiais:comoTexto(s?.materiais),
+ local:comoTexto(s?.local),equip:comoTexto(s?.equip),ref:comoTexto(s?.ref),problema:comoTexto(s?.problema),materiais:comoTexto(s?.materiais),
  itens:comoLista(s?.itens).map(i=>({id:typeof i?.id==='string'&&/^[a-z0-9]+$/i.test(i.id)?i.id:uid(),t:comoTexto(i?.t),feito:!!i?.feito,obs:comoTexto(i?.obs)})),
  notas:comoTexto(s?.notas||comoLista(s?.diario).map(x=>x?.txt).filter(Boolean).join('\n')),
  assin:assinOk(s?.assin?.img)?{img:s.assin.img,nome:comoTexto(s.assin.nome),doc:comoTexto(s.assin.doc),quando:comoTexto(s.assin.quando),base:comoTexto(s.assin.base)}:null,
- fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg),item:comoTexto(f.item)})).slice(0,MAX_FOTOS),
+ fotos:comoLista(s?.fotos).filter(f=>f&&/^[a-z0-9]+$/i.test(f.id)).map(f=>({id:f.id,fase:FASES[f.fase]?f.fase:'durante',leg:comoTexto(f.leg),item:comoTexto(f.item),car:Math.min(.5,Math.max(0,+f.car||0))})).slice(0,MAX_FOTOS),
  rel:limpaOpc(s?.rel),
  relId:comoTexto(s?.relId),orig:comoTexto(s?.orig),gerado:comoTexto(s?.gerado),oculto:!!s?.oculto,criado:+s?.criado||Date.now()
 });
@@ -102,6 +102,7 @@ function passoMarcar(s){
  <div class="chips">${RAPIDOS.filter(r=>!s.itens.some(i=>i.t===r)).map(r=>`<button class="o" data-a="chkChip" data-v="${r}">+ ${r}</button>`).join('')}</div>
  <div class="linha" style="margin-top:10px"><input id="chkItem" placeholder="Outra coisa que foi feita" aria-label="Novo item" enterkeyhint="done"><button class="b" data-a="chkAdd">Incluir</button></div></div>
  <div class="card"><label>Observações (se quiser)<textarea data-s="notas" rows="3" placeholder="ex.: cliente pediu para voltar na sexta">${esc(s.notas)}</textarea></label></div>
+ ${escolheEquip(s)}
  ${det('dados','Mais detalhes do serviço',`${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('clienteDoc','CPF / CNPJ',s.clienteDoc)}${cs('clienteFone','Telefone',s.clienteFone)}${cs('clienteEnd','Endereço',s.clienteEnd)}${cs('clienteEmail','E-mail',s.clienteEmail)}${cs('local','Local',s.local)}${cs('ref','Referência',s.ref)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label><button class="o del" data-a="chkOcultar">Tirar da lista</button>`)}
  ${det('opc','Mais opções do relatório',opcoesRel(s))}
  <button class="b grande" data-a="chkPasso" data-v="2">Continuar para as fotos</button>`;
@@ -112,10 +113,10 @@ const fotosSoltas=s=>s.fotos.some(f=>!s.itens.some(i=>i.id===f.item));
 function grupoFotos(s,i){
  const id=i<0?null:s.itens[i].id,daqui=s.fotos.map((x,n)=>[x,n]).filter(([x])=>id?x.item===id:!s.itens.some(it=>it.id===x.item));
  const aberto=chkGrupos.has(i)||!s.itens.length,qtd=f=>daqui.filter(([x])=>x.fase===f).length,nome=i<0?(s.itens.length?'Outras fotos':'Fotos do serviço'):nomeItem(s,i);
- return`<div class="card"><button class="grupo" data-a="chkGrupo" data-v="${i}" aria-expanded="${aberto}"><span><b>${esc(nome)}</b><span class="mu">${Object.entries(FASES).map(([f,r])=>`${r}: ${qtd(f)}`).join(' · ')}</span></span><span class="seta">${ico(aberto?'menos':'mais',20)}</span></button>${aberto?Object.entries(FASES).map(([f,rot])=>`<div class="fase">${i<0&&s.itens.length?`<h3>${rot}</h3>`:`<label class="foto-btn">${ico('posts',22)}<span>Foto ${f==='durante'?'':'de '}${rot.toLowerCase()}</span><input type="file" data-sup="${f}" data-si="${i}" accept="image/*" multiple></label>`}<div class="fotos">${daqui.filter(([x])=>x.fase===f).map(([x,n])=>`<figure>${FOTOS[x.id]?`<img src="${FOTOS[x.id]}" alt="${esc(nome)}, ${rot}">`:'<p class="mu">Carregando foto…</p>'}<input data-sl="${n}" value="${esc(x.leg)}" placeholder="O que mostra" aria-label="Descrição da foto"><button class="o del" data-a="chkRmFoto" data-v="${n}">Tirar foto</button></figure>`).join('')}</div></div>`).join(''):''}</div>`;
+ return`<div class="card"><button class="grupo" data-a="chkGrupo" data-v="${i}" aria-expanded="${aberto}"><span><b>${esc(nome)}</b><span class="mu">${Object.entries(FASES).map(([f,r])=>`${r}: ${qtd(f)}`).join(' · ')}</span></span><span class="seta">${ico(aberto?'menos':'mais',20)}</span></button>${botaoArte(s,i)}${aberto?Object.entries(FASES).map(([f,rot])=>`<div class="fase">${i<0&&s.itens.length?`<h3>${rot}</h3>`:`<label class="foto-btn">${ico('posts',22)}<span>Foto ${f==='durante'?'':'de '}${rot.toLowerCase()}</span><input type="file" data-sup="${f}" data-si="${i}" accept="image/*" multiple></label>`}<div class="fotos">${daqui.filter(([x])=>x.fase===f).map(([x,n])=>`<figure>${FOTOS[x.id]?`<img src="${FOTOS[x.id]}" alt="${esc(nome)}, ${rot}">`:'<p class="mu">Carregando foto…</p>'}<input data-sl="${n}" value="${esc(x.leg)}" placeholder="O que mostra" aria-label="Descrição da foto"><button class="o del" data-a="chkRmFoto" data-v="${n}">Tirar foto</button></figure>`).join('')}</div></div>`).join(''):''}</div>`;
 }
 function passoFotos(s){
- return`<p class="mu">Toque no serviço para abrir as fotos de antes, durante e depois.</p>${s.itens.map((_,i)=>grupoFotos(s,i)).join('')}${fotosSoltas(s)||!s.itens.length?grupoFotos(s,-1):''}
+ return`<p class="mu">Toque no serviço para abrir as fotos de antes, durante e depois.</p>${Carimbo.opcao()}${botaoArteGeral(s)}${s.itens.map((_,i)=>grupoFotos(s,i)).join('')}${fotosSoltas(s)||!s.itens.length?grupoFotos(s,-1):''}
  <button class="b grande" data-a="chkPasso" data-v="3">Continuar para a assinatura</button>`;
 }
 /* no relatório as fotos seguem a ordem dos serviços do checklist */
@@ -198,7 +199,7 @@ async function addFotosServ(k,arqs,fase,n){
  const item=pegaServ(k).itens[n]?.id||'';
  for(const a of arqs){
   if(pegaServ(k).fotos.length>=MAX_FOTOS){msg(`Cada obra leva até ${MAX_FOTOS} fotos.`);break}
-  try{msg('Enviando foto…');const img=await comprimeFoto(a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;pegaServ(k).fotos.push({id,fase,leg:'',item});if(await salvaServ(k))msg('Foto adicionada.')}
+  try{msg('Enviando foto…');const{img,car,semLocal}=await Carimbo.aplica(await comprimeFoto(a),a),id=uid();if(db)await db.doc('fotos/'+id).set({img});FOTOS[id]=img;pegaServ(k).fotos.push({id,fase,leg:'',item,car});if(await salvaServ(k))msg(Offline.pendente()?'Foto guardada no aparelho. Sobe quando a internet voltar.':'Foto adicionada.'+(semLocal?' Ficou sem localização.':''))}
   catch{msg('Não consegui adicionar uma das fotos.')}
  }
  if(chkAberto===k&&tab==='chk')render();

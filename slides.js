@@ -27,6 +27,8 @@ function foto(g,img,x,y,w,h){g.ops?.push({k:'i',src:recorteImg(img,w,h),x,y,w,h}
 function visto(g,x,y){bola(g,x,y,22,C.ac);g.ops?.push({k:'t',t:'\u2713',x:x-20,y:y-17,w:40,h:36,s:28,b:700,cor:C.navy,al:'center'});g.strokeStyle=C.navy;g.lineWidth=5;g.lineCap=g.lineJoin='round';g.beginPath();g.moveTo(x-10,y);g.lineTo(x-3,y+8);g.lineTo(x+11,y-8);g.stroke()}
 
 async function desenhaSlides(d){
+ const K=coresMarca(),marca=nomeMarca();
+ Object.assign(C,{navy:K.m2,az:K.m1,ac:K.m3,cl:K.m4,bg:K.fundo,caixa:K.caixa,suave:K.suave,suave2:K.suave2,suave3:K.suave3});
  await Promise.all([pFontes(),carregaFontes()]);
  const E=S.empresa,[clara,escura,emblema]=await Promise.all([carrega(window.MARCA.clara),carrega(window.MARCA.escura),carrega(window.ASSETS.emblema)]);
  const cases=[];for(const id of d.aprCases){const c=S.cases[id];if(c)cases.push({...c,imgs:await Promise.all(fotosDe(c).map(carrega))})}
@@ -36,23 +38,23 @@ async function desenhaSlides(d){
   g.fillStyle=C.ac;g.fillRect(96,86,70,7);
   sans(g,24,800);g.fillStyle=escuro?C.cl:C.az;g.textAlign='left';g.textBaseline='alphabetic';g.fillText(olho.toUpperCase(),96,138);
   texto(g,titulo,96,152,1400,{s:64,b:700,fam:serif,cor:escuro?C.br:C.navy,linhas:1});
-  g.drawImage(emblema,96,818,52,52);sans(g,21,600);g.fillStyle=escuro?C.cl:C.mu;g.textAlign='left';g.fillText('Claython Robert · Serviços & Insumos',164,852);g.textAlign='right';g.fillText(String(telas.length),1504,852);
+  g.drawImage(emblema,96,818,52,52);sans(g,21,600);g.fillStyle=escuro?C.cl:C.mu;g.textAlign='left';g.fillText(marca+' · Serviços & Insumos',164,852);g.textAlign='right';g.fillText(String(telas.length),1504,852);
   return g};
  /* capa */
  {const g=slide(C.navy),capa=cases.find(c=>c.imgs.length)?.imgs[0],w=capa?820:1400;
   if(capa){g.save();g.beginPath();g.rect(1000,0,600,SH);g.clip();const k=Math.max(600/capa.width,SH/capa.height);g.ops.push({k:'i',src:recorteImg(capa,600,SH),x:1000,y:0,w:600,h:SH});const o=g.ops;g.ops=null;g.drawImage(capa,1300-capa.width*k/2,SH/2-capa.height*k/2,capa.width*k,capa.height*k);g.restore();g.ops=o;g.fillStyle=C.ac;g.fillRect(1000,0,10,SH)}
   const lh=170,lw=lh*clara.width/clara.height;g.drawImage(clara,90,90,lw,lh);
-  texto(g,'CLAYTHON ROBERT',90+lw+24,128,w-lw-30,{s:50,b:700,fam:serif,cor:C.br,linhas:1});texto(g,'SERVIÇOS & INSUMOS',90+lw+24,196,w-lw-30,{s:24,b:600,cor:C.cl,linhas:1});
+  texto(g,marca.toUpperCase(),90+lw+24,128,w-lw-30,{s:50,b:700,fam:serif,cor:C.br,linhas:1});texto(g,'SERVIÇOS & INSUMOS',90+lw+24,196,w-lw-30,{s:24,b:600,cor:C.cl,linhas:1});
   sans(g,24,800);g.fillStyle=C.cl;g.textAlign='left';g.fillText('APRESENTAÇÃO COMERCIAL',96,370);
   let y=texto(g,servico,96,388,w,{s:92,b:700,fam:serif,cor:C.br,linhas:3,lh:1.08});
   g.fillStyle=C.ac;g.fillRect(96,y+22,120,8);
-  y=texto(g,d.aprTexto.trim(),96,y+52,w,{s:32,cor:'#D5EEF0',linhas:3});
+  y=texto(g,d.aprTexto.trim(),96,y+52,w,{s:32,cor:C.suave2,linhas:3});
   texto(g,[cliente&&'Preparada para '+cliente,`${E.cidade}, ${dtExt(d.data)}`].filter(Boolean).join('  ·  '),96,798,w,{s:24,b:600,cor:C.cl,linhas:1});}
  /* problema */
  const prob=linhas(d.aprProblema).slice(0,4);
  if(prob.length){const g=pagina('O problema','O que costuma dar errado',true);
-  prob.forEach((l,i)=>{const[t,x]=parte(l),cx=96+(i%2)*716,cy=290+Math.floor(i/2)*250;caixa(g,cx,cy,692,222,22,'#0E3A55');caixa(g,cx+32,cy+34,56,8,4,C.ac);
-   const y=texto(g,t,cx+32,cy+60,628,{s:36,b:800,cor:C.br,linhas:2});texto(g,x,cx+32,y+10,628,{s:27,cor:'#C4E4E8',linhas:2})})}
+  prob.forEach((l,i)=>{const[t,x]=parte(l),cx=96+(i%2)*716,cy=290+Math.floor(i/2)*250;caixa(g,cx,cy,692,222,22,C.caixa);caixa(g,cx+32,cy+34,56,8,4,C.ac);
+   const y=texto(g,t,cx+32,cy+60,628,{s:36,b:800,cor:C.br,linhas:2});texto(g,x,cx+32,y+10,628,{s:27,cor:C.suave,linhas:2})})}
  /* etapas */
  const et=linhas(d.aprEtapas).slice(0,4);
  if(et.length){const g=pagina('A solução','Como resolvemos'),n=et.length,w=(1408-(n-1)*28)/n;
@@ -80,15 +82,15 @@ async function desenhaSlides(d){
   g.drawImage(emblema,1080,230,380,380);
   texto(g,'Vamos conversar',96,70,900,{s:80,b:700,fam:serif,cor:C.br,linhas:1});
   texto(g,nome,96,190,900,{s:34,b:600,cor:C.cl,linhas:1});
-  if(fone){texto(g,'Toque no botão para falar comigo',96,280,900,{s:28,cor:'#C4E4E8',linhas:1});
+  if(fone){texto(g,'Toque no botão para falar comigo',96,280,900,{s:28,cor:C.suave,linhas:1});
    caixa(g,96,340,860,124,62,C.wpp);g.strokeStyle=C.br;g.lineWidth=6;g.lineCap=g.lineJoin='round';g.beginPath();g.arc(166,400,30,0,7);g.stroke();g.beginPath();g.moveTo(143,420);g.lineTo(134,440);g.lineTo(158,429);g.stroke();
    texto(g,'Chamar no WhatsApp',222,348,600,{s:38,b:800,cor:C.br,linhas:1});texto(g,E.fone,222,402,600,{s:28,b:600,cor:C.br,linhas:1});
    g.beginPath();g.moveTo(880,402);g.lineTo(920,402);g.moveTo(904,386);g.lineTo(920,402);g.lineTo(904,418);g.stroke();
    links.at(-1).push([96,340,860,124,`https://wa.me/${fone}?text=${encodeURIComponent(msgW)}`]);
-   caixa(g,96,494,860,126,22,'#0E3A55');texto(g,'A mensagem já vai escrita:',126,510,800,{s:22,b:600,cor:C.cl,linhas:1});texto(g,msgW,126,546,800,{s:26,cor:C.br,linhas:2,lh:1.2})}
+   caixa(g,96,494,860,126,22,C.caixa);texto(g,'A mensagem já vai escrita:',126,510,800,{s:22,b:600,cor:C.cl,linhas:1});texto(g,msgW,126,546,800,{s:26,cor:C.br,linhas:2,lh:1.2})}
   if(E.email){g.strokeStyle=C.cl;g.lineWidth=3;pRet(g,96,660,860,84,42);g.stroke();texto(g,'E-mail: '+E.email,526,682,800,{s:30,b:600,cor:C.br,linhas:1,al:'center'});
    links.at(-1).push([96,660,860,84,`mailto:${E.email}?subject=${encodeURIComponent('Orçamento: '+servico)}`])}
-  texto(g,[E.fantasia,'CNPJ '+E.cnpj,E.cidade].filter(Boolean).join('  ·  '),96,820,1400,{s:22,cor:'#9CC9CF',linhas:1});}
+  texto(g,[E.fantasia,'CNPJ '+E.cnpj,E.cidade].filter(Boolean).join('  ·  '),96,820,1400,{s:22,cor:C.suave3,linhas:1});}
  return{telas,links,ops};
 }
 

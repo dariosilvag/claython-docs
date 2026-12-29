@@ -24,7 +24,7 @@ const linhaFin=([id,l])=>{const e=l.tipo==='entrada',at=atrasado(l),w=e&&!l.pago
  const sit=l.pago?(e?'Recebido':'Pago'):at?'Atrasado':(e?'A receber':'A pagar');
  return`<div class="fin-l"><div class="fin-c"><b class="fin-t">${esc(l.desc)}</b><b class="${e?'ent':'sai'}">${e?'+':'-'} ${brl(num(l.valor))}</b></div>
  <div class="mu"><span class="tag ${l.pago?'ok':at?'ruim':''}">${sit}</span> ${dt(l.data)} · ${esc(l.cat)}${l.cliente?' · '+esc(l.cliente):''}</div>
- <div class="row">${l.pago?'':`<button class="b" data-fin="pagar" data-v="${esc(id)}">${e?'Receber':'Pagar'}</button>`}${w?`<a class="o zap" href="${esc(w)}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button class="o" data-fin="editar" data-v="${esc(id)}">Editar</button><button class="o del" data-a="excluir" data-col="lanc" data-v="${esc(id)}">Excluir</button></div></div>`};
+ <div class="row">${l.pago?'':`<button class="b" data-fin="pagar" data-v="${esc(id)}">${e?'Receber':'Pagar'}</button>`}${e&&!l.pago?`<button class="o" data-din="pixLanc" data-v="${esc(id)}">Pix</button>`:''}${w?`<a class="o zap" href="${esc(w)}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button class="o" data-fin="editar" data-v="${esc(id)}">Editar</button><button class="o del" data-a="excluir" data-col="lanc" data-v="${esc(id)}">Excluir</button></div></div>`};
 function grafico(todos,ano,mes){
  const dados=MESES.map((_,i)=>{const m=`${ano}-${String(i+1).padStart(2,'0')}`;return{m,
   prev:somaV(todos.filter(([,l])=>l.tipo==='entrada'&&l.venc.startsWith(m))),

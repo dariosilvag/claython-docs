@@ -11,7 +11,9 @@ const POST={tipo:'feito',formato:'feed',tema:'claro',titulo:'',frase:'',legenda:
 let pDesenho=0;
 const P_LS='cr-post';
 const HASHTAGS='#Manaus #ClaythonRobert #Serviços #Insumos #Orçamento';
-function pLegenda(){const E=S.empresa,t=P_TIPOS[POST.tipo];return`${POST.titulo}! ${POST.frase}\n\n${t.fotos===2?'Veja o antes e depois.':POST.tipo==='chamar'?'Atendemos com orçamento combinado antes de começar.':''}\nOrçamento pelo WhatsApp: ${E.fone}\n${E.cidade}\n\n${S.pref.hashtags??HASHTAGS}`.replace(/\n{3,}/g,'\n\n')}
+/* com marca própria, a hashtag leva o nome da empresa */
+const hashPadrao=()=>HASHTAGS.replace('#ClaythonRobert','#'+nomeMarca().replace(/[^\p{L}\p{N}]/gu,''));
+function pLegenda(){const E=S.empresa,t=P_TIPOS[POST.tipo];return`${POST.titulo}! ${POST.frase}\n\n${t.fotos===2?'Veja o antes e depois.':POST.tipo==='chamar'?'Atendemos com orçamento combinado antes de começar.':''}\nOrçamento pelo WhatsApp: ${E.fone}\n${E.cidade}\n\n${S.pref.hashtags??hashPadrao()}`.replace(/\n{3,}/g,'\n\n')}
 function pSugere(){const f=P_TIPOS[POST.tipo].frases,[a,b]=f[POST.n%f.length];POST.titulo=a;POST.frase=b;POST.legenda=pLegenda()}
 function pGuarda(){const{tipo,formato,tema,titulo,frase,legenda,n}=POST;lsSet(P_LS,{tipo,formato,tema,titulo,frase,legenda,n})}
 {let o=null;try{o=JSON.parse(localStorage.getItem('cr-post'))}catch{}if(o&&P_TIPOS[o.tipo]&&P_FORMATOS[o.formato])Object.assign(POST,o)}
@@ -36,10 +38,10 @@ function pRet(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r
 function pFoto(g,i,x,y,w,h,logo){
  g.save();pRet(g,x,y,w,h,22);g.clip();const f=POST.fotos[i];
  if(f){const p=POST.pos[i],k=Math.max(w/f.width,h/f.height)*p.z/100,dw=f.width*k,dh=f.height*k;g.drawImage(f,x-(dw-w)*p.x/100,y-(dh-h)*p.y/100,dw,dh)}
- else{const d=g.createLinearGradient(x,y,x+w,y+h);d.addColorStop(0,'#0B7A99');d.addColorStop(1,'#06283D');g.fillStyle=d;g.fillRect(x,y,w,h);const lw=Math.min(w*.62,h*.8*logo.width/logo.height),lh=lw*logo.height/logo.width;g.drawImage(logo,x+(w-lw)/2,y+(h-lh)/2,lw,lh)}
- g.restore();g.strokeStyle='#14C9B0';g.lineWidth=3;pRet(g,x,y,w,h,22);g.stroke();
+ else{const d=g.createLinearGradient(x,y,x+w,y+h);d.addColorStop(0,coresMarca().m1);d.addColorStop(1,coresMarca().m2);g.fillStyle=d;g.fillRect(x,y,w,h);const lw=Math.min(w*.62,h*.8*logo.width/logo.height),lh=lw*logo.height/logo.width;g.drawImage(logo,x+(w-lw)/2,y+(h-lh)/2,lw,lh)}
+ g.restore();g.strokeStyle=coresMarca().m3;g.lineWidth=3;pRet(g,x,y,w,h,22);g.stroke();
 }
-function pSelo(g,t,x,y){g.font='800 28px Outfit,sans-serif';const w=g.measureText(t).width+t.length*3+44;g.fillStyle='#14C9B0';pRet(g,x,y,w,54,27);g.fill();g.fillStyle='#06283D';g.textBaseline='middle';pEspacado(g,t,x+w/2,y+29,3);g.textBaseline='alphabetic'}
+function pSelo(g,t,x,y){g.font='800 28px Outfit,sans-serif';const w=g.measureText(t).width+t.length*3+44;const K=coresMarca();g.fillStyle=K.m3;pRet(g,x,y,w,54,27);g.fill();g.fillStyle=K.m2;g.textBaseline='middle';pEspacado(g,t,x+w/2,y+29,3);g.textBaseline='alphabetic'}
 let pFontesP=null;
 function pFontes(){return pFontesP||=Promise.all(Object.entries(window.MARCA.fontes).map(async([w,u])=>{const f=new FontFace('Outfit',`url(${u})`,{weight:w});await f.load();document.fonts.add(f)}))}
 async function pArte(){
@@ -47,18 +49,19 @@ async function pArte(){
  await Promise.all([pFontes(),carregaFontes()]).catch(()=>{});
  const[esc_,cla]=await Promise.all([carrega(window.MARCA.escura),carrega(window.MARCA.clara)]);if(vez!==pDesenho||!c.isConnected)return;
  const[,W,H]=P_FORMATOS[POST.formato],az=POST.tema==='azul',E=S.empresa,t=P_TIPOS[POST.tipo];
- const COR=az?'#FFFFFF':'#06283D',OURO=az?'#6FE3D2':'#0B7A99',SUB=az?'#D5EEF0':'#44506B';
+ const K=coresMarca(),marca=nomeMarca().toUpperCase();
+ const COR=az?'#FFFFFF':K.m2,OURO=az?K.m4:K.m1,SUB=az?K.suave2:'#44506B';
  c.width=W;c.height=H;const g=c.getContext('2d');g.fontKerning='normal';
- g.fillStyle=az?'#06283D':'#FFFFFF';g.fillRect(0,0,W,H);
+ g.fillStyle=az?K.m2:'#FFFFFF';g.fillRect(0,0,W,H);
  const logo=az?cla:esc_,story=POST.formato==='story',quad=POST.formato==='quad';
  /* cabeçalho no padrão do timbrado */
  const topo=story?130:30,lh=quad?128:150,lw=lh*logo.width/logo.height,M=44;
  g.drawImage(logo,M,topo,lw,lh);
  const x0=M+lw+26,x1=W-M,cx=(x0+x1)/2;
- g.fillStyle=COR;let tn=quad?82:92;g.font=`700 ${tn}px EBG,serif`;while(g.measureText('CLAYTHON ROBERT').width>x1-x0&&tn>40)g.font=`700 ${tn-=2}px EBG,serif`;g.textAlign='center';g.fillText('CLAYTHON ROBERT',cx,topo+lh*.52);
+ g.fillStyle=COR;let tn=quad?82:92;g.font=`700 ${tn}px EBG,serif`;while(g.measureText(marca).width>x1-x0&&tn>28)g.font=`700 ${tn-=2}px EBG,serif`;g.textAlign='center';g.fillText(marca,cx,topo+lh*.52,x1-x0);
  g.fillStyle=OURO;g.font='400 27px Outfit,sans-serif';const sw=pEspacado(g,'SERVIÇOS & INSUMOS',cx,topo+lh*.82,6);
  g.fillRect(x0,topo+lh*.82-10,Math.max(0,cx-sw/2-18-x0),2);g.fillRect(cx+sw/2+18,topo+lh*.82-10,Math.max(0,x1-cx-sw/2-18),2);
- let y=topo+lh+18;g.fillStyle=az?'#14C9B0':'#06283D';g.fillRect(M,y,W-2*M,3);g.fillStyle='#14C9B0';g.fillRect(M,y+7,W-2*M,2);y+=30;
+ let y=topo+lh+18;g.fillStyle=az?K.m3:K.m2;g.fillRect(M,y,W-2*M,3);g.fillStyle=K.m3;g.fillRect(M,y+7,W-2*M,2);y+=30;
  /* rodapé */
  const rod=story?330:quad?150:172,yr=H-rod;
  /* textos (medidos antes, para a foto ocupar o resto) */
@@ -70,11 +73,11 @@ async function pArte(){
  let ty=y+fh+22;g.textAlign='center';
  g.fillStyle=COR;g.font=`800 ${ti.s}px Outfit,sans-serif`;for(const l of ti.l){ty+=ti.s*.92;g.fillText(l,W/2,ty);ty+=ti.s*.16}
  ty+=8;g.fillStyle=SUB;g.font=`400 ${fr.s}px Outfit,sans-serif`;for(const l of fr.l){ty+=fr.s;g.fillText(l,W/2,ty);ty+=fr.s*.25}
- g.fillStyle=az?'#031A29':'#06283D';g.fillRect(0,yr,W,rod);g.fillStyle='#14C9B0';g.fillRect(0,yr,W,5);
+ g.fillStyle=az?K.rodape:K.m2;g.fillRect(0,yr,W,rod);g.fillStyle=K.m3;g.fillRect(0,yr,W,5);
  g.textAlign='center';const ry=yr+(story?70:rod/2-42);
- g.fillStyle='#6FE3D2';g.font='400 26px Outfit,sans-serif';pEspacado(g,'PEÇA SEU ORÇAMENTO',W/2,ry,5);g.textAlign='center';
+ g.fillStyle=K.m4;g.font='400 26px Outfit,sans-serif';pEspacado(g,'PEÇA SEU ORÇAMENTO',W/2,ry,5);g.textAlign='center';
  g.fillStyle='#FFFFFF';const zap=pAjusta(g,'WhatsApp '+E.fone,W-2*M,54,1,'800');g.fillText(zap.l[0],W/2,ry+56);
- g.fillStyle='#C5E3E8';const cid=pAjusta(g,[E.cidade,E.email].filter(Boolean).join('  ·  '),W-2*M,27,1,'400');g.fillText(cid.l[0],W/2,ry+98);
+ g.fillStyle=K.suave4;const cid=pAjusta(g,[E.cidade,E.email].filter(Boolean).join('  ·  '),W-2*M,27,1,'400');g.fillText(cid.l[0],W/2,ry+98);
 }
 async function pLerFoto(arq){
  const u=URL.createObjectURL(arq);
