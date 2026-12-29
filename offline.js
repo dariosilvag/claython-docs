@@ -33,11 +33,7 @@ const Offline=(()=>{
  function aplicaDados(col,docs,itens){
   const t={...docs};
   for(const x of itens){const b=x.corpo;if(x.rota!=='dados'||b.col!==col)continue;
-   for(const o of b.ops||[b]){
-    if(o.obj===null){delete t[o.id];continue}
-    /* como o servidor: editar um lançamento não solta a ligação dele com a parcela */
-    const v=col==='lanc'&&!b.restaurar&&t[o.id];
-    t[o.id]=v?.ref&&!o.obj.ref?{...o.obj,ref:v.ref,...(v.rec?{rec:v.rec}:{}),...(v.total!==undefined?{total:v.total}:{})}:o.obj}}
+   for(const o of b.ops||[b])o.obj===null?delete t[o.id]:t[o.id]=o.obj}
   return t;
  }
  function aplicaTec(d,itens){
@@ -68,6 +64,11 @@ const Offline=(()=>{
   }
   /* recibo de mensalidade precisa da resposta do servidor: só com internet */
   if(b.recibo)return rede(url,init);
+  /* parcela também: o saldo dela é calculado no servidor, e refazer a conta no aparelho erra o total */
+  if(b.col==='lanc'&&!b.contrato){const g=await get('col:lanc')||{};
+   if((b.ops||[b]).some(o=>g[o.id]?.ref||o.obj?.ref)){const nao=()=>resp({erro:'Mensalidade só muda com internet e com tudo já enviado.'},409);
+    if((await fila()).length)return nao();
+    try{const r=await rede(url,init);if(r.ok)await set('col:lanc',aplicaDados('lanc',g,[{rota:'dados',corpo:b}]));return r}catch{return nao()}}}
   /* contrato mensal também entra na fila: o servidor calcula as parcelas quando receber, na ordem certa */
   const guarda=async()=>{
    if(b.contrato)return;
