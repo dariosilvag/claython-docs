@@ -261,6 +261,8 @@ async function salvarDoc(){
  /* recibo de outro cliente não dá baixa no contrato do primeiro */
  if(D.tipo==='rec'&&D.ctrId){const de=String(S.documentos[D.ctrId]?.clienteNome||'').trim().toLowerCase(),para=D.semCliente?'':D.clienteNome.trim().toLowerCase();if(de&&para&&de!==para)D.ctrId=''}
  if(D.tipo==='rec'&&D.modal==='mensal'&&D.ctrId&&S.documentos[D.ctrId]?.mens){const p=Math.max(1,Math.round(num(D.parcela))||1);if(!S.lanc[D.ctrId+'m'+p]){msg(`A mensalidade ${p} desse contrato não está no Financeiro. Confira o número da parcela.`);return false}}
+ /* a baixa da mensalidade só existe no servidor: sem ele, o recibo mudaria e o Financeiro não */
+ if(D.tipo==='rec'&&D.modal==='mensal'&&D.ctrId&&db&&typeof Offline!=='undefined'&&!await Offline.alcanca()){msg('Recibo de mensalidade precisa de internet e de tudo enviado. Tente de novo em instantes.');return false}
   if(!D.numero||!D.numero.startsWith(TIPOS[D.tipo][0])||Object.entries(S.documentos).some(([i,x])=>i!==D.id&&x.numero===D.numero)){
   if(db){try{const q=await db.collection('documentos').get();q.docs.forEach(x=>S.documentos[x.id]=normaliza({...x.data()}))}catch{msg('Sem conexão para numerar o documento. Tente de novo.');return false}}
   D.numero=proximo(D.tipo,D.data||hoje())}
@@ -410,10 +412,13 @@ document.addEventListener('change',async e=>{
  if(e.target.id==='fotoAssin'&&e.target.files[0]){const u=URL.createObjectURL(e.target.files[0]);try{const i=await carrega(u),k=Math.min(1,1200/Math.max(i.width,i.height));await salvarAssin(recorta(i,Math.round(i.width*k),Math.round(i.height*k))||'x')}catch{msg('Não consegui abrir essa imagem.')}finally{URL.revokeObjectURL(u);delete imagens[u]}return}
  if(e.target.id!=='imp'||!e.target.files[0])return;
  try{const j=JSON.parse(await e.target.files[0].text());if(!j.documentos||!j.clientes)throw 0;
-  for(const c of['clientes','itens','documentos','cases','lanc','servicos','agenda','estoque','custos','chkmod','equip'])for(const[id,o]of Object.entries(c==='lanc'&&db?.parcelas?{}:j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object')await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='servicos'?limpaServ(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}
+  const fora=[];
+  for(const c of['clientes','itens','documentos','cases','lanc','servicos','agenda','estoque','custos','chkmod','equip'])for(const[id,o]of Object.entries(c==='lanc'&&db?.parcelas?{}:j[c]||{})){if(/^[a-z0-9]+$/i.test(id)&&o&&typeof o==='object'){const dono=c==='documentos'&&o.numero&&S.documentos[id]?.numero!==o.numero&&Object.entries(S.documentos).find(([k,d])=>k!==id&&d.numero===o.numero)?.[1];
+   if(dono){fora.push(`${o.numero} já é de ${dono.clienteNome||'um documento sem cliente'}`);continue}
+   await gravar(c,id,c==='documentos'?normaliza(o):c==='lanc'?lancLimpo(o):c==='servicos'?limpaServ(o):c==='cases'?{titulo:String(o.titulo||''),texto:String(o.texto||''),fotos:fotosDe(o),criado:+o.criado||Date.now()}:o)}}
   if(db?.parcelas)await restauraLanc(j.lanc);await restauraFotos(j.fotos);
   if(j.pref&&typeof j.pref==='object')await salvarPref({...S.pref,...j.pref});await restauraEquipe(j.equipeDados);
-  if(j.empresa)await salvarEmpresa({...EMP,...j.empresa});const mm=limpaMarca(j.marca);if(mm.cor||mm.logo)await salvarMarca(mm);if(assinOk(j.assinatura))await salvarAssin(j.assinatura);msg('Backup restaurado.');render()}catch{msg('Arquivo de backup inválido ou restauração incompleta.')}
+  if(j.empresa)await salvarEmpresa({...EMP,...j.empresa});const mm=limpaMarca(j.marca);if(mm.cor||mm.logo)await salvarMarca(mm);if(assinOk(j.assinatura))await salvarAssin(j.assinatura);msg(fora.length?`Restaurado, menos: ${fora.join('; ')}.`:'Backup restaurado.');render()}catch{msg('Arquivo de backup inválido ou restauração incompleta.')}
 });
 /* salva o documento e gera o arquivo pedido */
 async function gera(a){if(await salvarDoc()){

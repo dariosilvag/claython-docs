@@ -228,5 +228,5 @@ const Offline=(()=>{
   setInterval(async()=>{if(falhouRede&&navigator.onLine){try{await rede('/api/conta',{cache:'no-store'})}catch{}}if(naFila&&!precisaEntrar)envia()},15000);
   if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
  }
- return{pendente:()=>naFila>0||semRede(),envia};
+ return{alcanca:async()=>!(await fila()).length&&rede('api/dados?col=lanc',{cache:'no-store'}).then(r=>r.ok,()=>false),pendente:()=>naFila>0||semRede(),envia};
 })();
