@@ -41,7 +41,7 @@ const Offline=(()=>{
   for(const x of itens){const b=x.corpo;if(x.rota!=='equipe')continue;const o=t.ordens[b.ordem];if(!o)continue;
    /* conta a versão igual ao servidor, para a assinatura na fila continuar valendo */
    const mexeu=()=>{o.assin=null;o.status='andamento';o.versao=(o.versao||0)+1};
-   if(b.acao==='marcar'){const i=o.itens.find(i=>i.id===b.item);if(!i)continue;const obs=b.obs===undefined?i.obs:b.obs;
+   if(b.acao==='marcar'){const i=o.itens.find(i=>i.id===b.item);if(!i)continue;const obs=b.obs===undefined?i.obs:String(b.obs??'').trim().slice(0,500);
     if(i.feito!==!!b.feito||i.obs!==obs){i.feito=!!b.feito;i.obs=obs;mexeu()}}
    else if(b.acao==='foto'){o.fotos.push({id:x.tmp,fase:b.fase});mexeu()}
    else if(b.acao==='tirarFoto'){const n=o.fotos.length;o.fotos=o.fotos.filter(f=>f.id!==b.foto);if(o.fotos.length!==n)mexeu()}
