@@ -37,14 +37,15 @@ function liga(){const c=$('#pad');if(!c)return;const g=c.getContext('2d');g.line
  c.onpointermove=e=>{if(!on)return;g.lineTo(...p(e));g.stroke();c.dataset.sujo=1};c.onpointerup=c.onpointercancel=()=>on=false}
 /* grava e relê, guardando o que a pessoa já digitou na assinatura */
 let fila=Promise.resolve();
-function grava(corpo){return fila=fila.then(async()=>{
+let pendentes=0;
+function grava(corpo){pendentes++;return fila=fila.then(async()=>{
  const guarda={quem:$('#quem')?.value,docq:$('#docq')?.value},c=$('#pad'),des=c?.dataset.sujo?c.toDataURL():'';
  try{await api('equipe',corpo);aviso=''}catch(e){if(e.status===401)return login();aviso='Não salvou: '+e.message}
  try{D=await api('equipe?como=tecnico')}catch(e){if(e.status===401)return login()}
  const y=scrollY;pinta();scrollTo(0,y);
  for(const k in guarda)if(guarda[k]&&$('#'+k))$('#'+k).value=guarda[k];
  if(des&&$('#pad')&&corpo.acao!=='assinar'){const i=new Image();i.onload=()=>{$('#pad').getContext('2d').drawImage(i,0,0);$('#pad').dataset.sujo=1};i.src=des}
-})}
+}).finally(()=>pendentes--)}
 function reduz(arq){return new Promise((ok,no)=>{const u=URL.createObjectURL(arq),i=new Image();
  i.onload=()=>{let lado=900,q=.75,s;do{const k=Math.min(1,lado/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);s=c.toDataURL('image/jpeg',q);lado*=.85;q*=.92}while(s.length>95000&&lado>200);URL.revokeObjectURL(u);ok(s)};
  i.onerror=no;i.src=u})}
@@ -64,6 +65,8 @@ document.addEventListener('click',async e=>{
  else if(a==='tira'){if(b.dataset.ok)grava({acao:'tirarFoto',ordem:aberto,foto:v});else{b.dataset.ok=1;b.textContent='Toque de novo'}}
  else if(a==='limpa'){const c=$('#pad');c.getContext('2d').clearRect(0,0,c.width,c.height);delete c.dataset.sujo}
  else if(a==='assina'){const c=$('#pad');if(!c.dataset.sujo){$('.erro:last-child').textContent='Peça para o cliente assinar no quadro.';return}
+  /* a assinatura leva o número da versão: só depois que a última mexida foi salva */
+  if(pendentes){$('.erro:last-child').textContent='Salvando a última alteração. Toque em concluir de novo.';return}
   b.disabled=true;grava({acao:'assinar',ordem:aberto,versao:D.ordens[aberto].versao||0,nome:$('#quem').value,doc:$('#docq').value,img:c.toDataURL('image/png')})}
 });
 carrega();
