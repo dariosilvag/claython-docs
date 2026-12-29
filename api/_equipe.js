@@ -28,7 +28,9 @@ function retrato(d) {
   const r2 = v => Math.round(v * 100 + 1e-6) / 100;
   const itens = (d.itens || []).filter(i => txt(i.desc)).map(i => ({ desc: txt(i.desc, 300), un: txt(i.un, 10), qtd: num(i.qtd), valor: num(i.valor), total: r2(num(i.qtd) * num(i.valor)) }));
   const total = r2(r2(itens.reduce((a, i) => a + i.total, 0)) - num(d.desconto) + num(d.frete));
-  return { numero: txt(d.numero, 30), data: txt(d.data, 10), validade: txt(d.validade, 4) || '15', cliente: d.semCliente ? '' : txt(d.clienteNome, 100),
+  /* texto reescrito na folha também é condição: entra no selo só pelo resumo, e só quando existe */
+  const ed = Object.entries(d.ed || {}).sort(([a], [b]) => (a < b ? -1 : 1));
+  return { ...(ed.length ? { ed: crypto.createHash('sha256').update(JSON.stringify(ed)).digest('hex') } : {}), numero: txt(d.numero, 30), data: txt(d.data, 10), validade: txt(d.validade, 4) || '15', cliente: d.semCliente ? '' : txt(d.clienteNome, 100),
     itens, desconto: num(d.desconto), frete: num(d.frete), total, mensal: d.modal === 'mensal', meses: txt(d.meses, 3),
     forma: txt(d.forma), prazo: txt(d.prazo), sinal: txt(d.sinal, 5), garantia: txt(d.garantia, 5), obs: txt(d.obs, 1500) };
 }

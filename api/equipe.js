@@ -154,9 +154,11 @@ module.exports = async (req, res) => {
         if (!['antes', 'durante', 'depois'].includes(b.fase) || !E.imgOk(b.img, 'jpeg', 95000)) return fim(400, { erro: 'Foto inválida.' });
         const ordens = await ler(E.ORD);
         if (!tem(ordens, b.ordem) || !minha(ordens[b.ordem])) return fim(404, { erro: 'Serviço não encontrado.' });
-        const id = novoId();
-        await L.alterar(E.foto(id), () => ({ img: b.img }));
+        /* o mesmo envio repetido (a resposta se perdeu) não vira uma segunda foto */
+        const id = idOk(b.envio) ? crypto.createHash('sha256').update(`${tec.id}.${b.ordem}.${b.envio}`).digest('hex').slice(0, 20) : novoId();
+        await L.alterar(E.foto(id), v => (v ? undefined : { img: b.img }));
         erro = await mudaOrdem(b.ordem, minha, o => {
+          if (o.fotos.some(f => f.id === id)) return '';
           if (o.fotos.length >= 30) return 'Limite de 30 fotos neste serviço.';
           o.fotos.push({ id, fase: b.fase }); mexeu(o);
         });
@@ -234,6 +236,8 @@ module.exports = async (req, res) => {
         const d = tem(docs, ref) && docs[ref];
         if (!d || d.tipo !== 'orc') return fim(400, { erro: 'Escolha um orçamento salvo.' });
         dados = retrato(d);
+        /* o link mostra os campos do orçamento, não o texto reescrito à mão: não dá para aprovar um e enviar outro */
+        if (dados.ed) return fim(400, { erro: 'Este orçamento tem texto editado à mão, que o link não mostraria. Envie o PDF, ou toque em "Voltar ao texto original" e gere o link.' });
         dias = Math.min(365, Math.max(1, Math.round(+d.validade || 15)));
       } else if (tipo === 'acomp') {
         if (!tem(await ler(E.ORD), ref)) return fim(400, { erro: 'Serviço não encontrado.' });

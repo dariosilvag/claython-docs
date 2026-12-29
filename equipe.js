@@ -87,7 +87,7 @@ document.addEventListener('click',async e=>{
   else if(a==='ver')await eqVer(v);
   else if(a==='apagar'){if(duas())await eqEnvia({acao:'apagarOrdem',id:v})}
   else if(a==='acomp')await eqEnvia({acao:'link',tipo:'acomp',ref:v});
-  else if(a==='aprov'){b.disabled=true;await eqEnvia({acao:'link',tipo:'aprovacao',ref:$('#eqOrc').value});msg('Link criado. Envie ao cliente.')}
+  else if(a==='aprov'){b.disabled=true;try{await eqEnvia({acao:'link',tipo:'aprovacao',ref:$('#eqOrc').value});msg('Link criado. Envie ao cliente.')}catch(e){b.disabled=false;msg(e.message)}}
   else if(a==='revogar'){if(duas())await eqEnvia({acao:'revogar',t:v})}
   else if(a==='copiar')await eqCopia(eqEndereco('ver.html',v));
   else if(a==='copiarTec')await eqCopia(eqEndereco('tecnico.html'));
