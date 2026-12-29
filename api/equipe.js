@@ -161,7 +161,7 @@ module.exports = async (req, res) => {
         erro = await mudaOrdem(b.ordem, minha, o => {
           if (o.fotos.some(f => f.id === id)) return '';
           if (o.fotos.length >= 30) return 'Limite de 30 fotos neste serviço.';
-          o.fotos.push({ id, fase: b.fase }); mexeu(o);
+          o.fotos.push({ id, fase: b.fase, ...(idOk(b.envio) ? { envio: b.envio } : {}) }); mexeu(o);
         });
       } else if (acao === 'tirarFoto') {
         erro = await mudaOrdem(b.ordem, minha, o => {

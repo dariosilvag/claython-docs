@@ -37,14 +37,15 @@ const Offline=(()=>{
   return t;
  }
  function aplicaTec(d,itens){
-  const t=structuredClone(d);
+  const t=structuredClone(d),real={};
   for(const x of itens){const b=x.corpo;if(x.rota!=='equipe')continue;const o=t.ordens[b.ordem];if(!o)continue;
    /* conta a versão igual ao servidor, para a assinatura na fila continuar valendo */
    const mexeu=()=>{o.assin=null;o.status='andamento';o.versao=(o.versao||0)+1};
    if(b.acao==='marcar'){const i=o.itens.find(i=>i.id===b.item);if(!i)continue;const obs=b.obs===undefined?i.obs:String(b.obs??'').trim().slice(0,500);
     if(i.feito!==!!b.feito||i.obs!==obs){i.feito=!!b.feito;i.obs=obs;mexeu()}}
-   else if(b.acao==='foto'){if(!o.fotos.some(f=>f.id===x.tmp)){o.fotos.push({id:x.tmp,fase:b.fase});mexeu()}}
-   else if(b.acao==='tirarFoto'){const n=o.fotos.length;o.fotos=o.fotos.filter(f=>f.id!==b.foto);if(o.fotos.length!==n)mexeu()}
+   else if(b.acao==='foto'){/* o servidor pode já ter a foto, se só a resposta se perdeu */
+    const ja=o.fotos.find(f=>f.id===x.tmp||b.envio&&f.envio===b.envio);if(ja)real[x.tmp]=ja.id;else{o.fotos.push({id:x.tmp,fase:b.fase});mexeu()}}
+   else if(b.acao==='tirarFoto'){const n=o.fotos.length,qual=real[b.foto]||b.foto;o.fotos=o.fotos.filter(f=>f.id!==qual);if(o.fotos.length!==n)mexeu()}
    else if(b.acao==='assinar'&&(b.versao||0)===(o.versao||0)){o.assin={img:b.img,nome:b.nome,doc:b.doc,quando:x.quando};o.status='concluido'}
   }
   return t;
@@ -167,7 +168,12 @@ const Offline=(()=>{
     if(r.ok){total++;if(ehFoto(x))fotos++}
     else{negados++;const j=await r.json().catch(()=>({}));await set('falhas',[...(await get('falhas')||[]),{rota:x.rota,corpo:b,tmp:x.tmp,quando:x.quando,erro:j.erro||'Recusado pelo servidor.'}])}
     if(r.ok&&x.rota==='equipe')await confirmado(x,await r.json().catch(()=>({})));
-    else await tx('fila','readwrite',s=>s.delete(x.k));
+    else{
+     /* o documento aceito entra na cópia do aparelho, já com o número que valeu */
+     if(r.ok&&x.rota==='dados'&&b.col){const g=await get('col:'+b.col);if(g!==undefined)await set('col:'+b.col,aplicaDados(b.col,g,[{...x,corpo:b}]))}
+     if(r.ok&&b!==x.corpo)document.dispatchEvent(new CustomEvent('offline-numero',{detail:{id:b.id,num:b.obj.numero}}));
+     await tx('fila','readwrite',s=>s.delete(x.k));
+    }
    }
   }catch{}
   finally{emVoo=null;enviando=false;await conta()}

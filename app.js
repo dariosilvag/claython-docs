@@ -69,6 +69,9 @@ async function iniciar(){
  }
 }
 /* o que ficou na fila sem internet acabou de subir: as parcelas são calculadas no servidor */
+/* documento feito sem internet que ganhou outro número: a tela passa a mostrar o que valeu */
+document.addEventListener('offline-numero',e=>{const{id,num}=e.detail,troca=d=>{if(d){d.numero=num;if(d.mens)d.mens.num=num}};
+ troca(S.documentos[id]);if(D.id===id){troca(D);lsSet(DR,D)}if(tab==='hist'||tab==='doc')render()});
 document.addEventListener('offline-enviado',()=>{if(db?.parcelas&&pronto)lancRecentes().then(()=>{if(tab==='fin')render()}).catch(()=>{})});
 /* o que já estava salvo no aparelho sobe para a nuvem na primeira entrada */
 async function trazerDoAparelho(){
