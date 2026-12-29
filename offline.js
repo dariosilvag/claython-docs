@@ -33,7 +33,11 @@ const Offline=(()=>{
  function aplicaDados(col,docs,itens){
   const t={...docs};
   for(const x of itens){const b=x.corpo;if(x.rota!=='dados'||b.col!==col)continue;
-   for(const o of b.ops||[b])o.obj===null?delete t[o.id]:t[o.id]=o.obj}
+   for(const o of b.ops||[b]){
+    if(o.obj===null){delete t[o.id];continue}
+    /* como o servidor: editar um lançamento não solta a ligação dele com a parcela */
+    const v=col==='lanc'&&!b.restaurar&&t[o.id];
+    t[o.id]=v?.ref&&!o.obj.ref?{...o.obj,ref:v.ref,...(v.rec?{rec:v.rec}:{}),...(v.total!==undefined?{total:v.total}:{})}:o.obj}}
   return t;
  }
  function aplicaTec(d,itens){

@@ -26,7 +26,7 @@ function num(v) {
 /* o que o cliente vê e aprova fica congelado no link; sem documento, telefone, endereço ou banco */
 function retrato(d) {
   const r2 = v => Math.round(v * 100 + 1e-6) / 100;
-  const itens = (d.itens || []).filter(i => txt(i.desc)).map(i => ({ desc: txt(i.desc, 5000), un: txt(i.un, 10), qtd: num(i.qtd), valor: num(i.valor), total: r2(num(i.qtd) * num(i.valor)) }));
+  const itens = (d.itens || []).filter(i => txt(i.desc)).map(i => ({ desc: txt(i.desc, 5000), un: txt(i.un, 10), qtd: num(i.qtd), valor: num(i.valor), total: r2(num(i.qtd) * num(i.valor)), ...(i.cat === 'insumo' ? { insumo: true } : {}) }));
   const total = r2(r2(itens.reduce((a, i) => a + i.total, 0)) - num(d.desconto) + num(d.frete));
   /* texto reescrito na folha também é condição: entra no selo só pelo resumo, e só quando existe */
   const ed = Object.entries(d.ed || {}).sort(([a], [b]) => (a < b ? -1 : 1));
