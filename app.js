@@ -394,7 +394,7 @@ function render(){if(tab!=='marca')rascMarca=null;if(tab==='cli'&&render.aba!=='
  const g=Object.keys(MENU).find(k=>MENU[k][1].includes(tab)),telas=g?MENU[g][1]:[];
  $('#nav').innerHTML=Object.entries(MENU).map(([k,[r,t]])=>`<button data-a="aba" data-v="${t[0]}" class="${k===g?'on':''}"${k===g?' aria-current="page"':''}>${ico(k,22)}<span>${r}</span></button>`).join('');
  const sub=telas.length>1?`<div class="sub">${telas.map(t=>`<button class="${t===tab?'on':''}" data-a="aba" data-v="${t}">${SUB[t]}</button>`).join('')}</div>`:'';
- $('#app').innerHTML=sub+(tab==='cfg'?telaCfg:ABAS[tab][1])();$('#cfg').classList.toggle('on',tab==='cfg');document.body.dataset.aba=tab;enfeitar();if(render.aba!==tab){render.aba=tab;scrollTo(0,0)}atualizaListas();ligaPad();if(tab==='posts')pArte();if(tab==='mod')desenhaModelo()}
+ $('#app').innerHTML=sub+(tab==='cfg'?telaCfg:ABAS[tab][1])();$('#cfg').classList.toggle('on',tab==='cfg');document.body.dataset.aba=tab;window.arruma?.();enfeitar();window.tiraRepetidos?.();if(render.aba!==tab){render.aba=tab;scrollTo(0,0)}atualizaListas();ligaPad();if(tab==='posts')pArte();if(tab==='mod')desenhaModelo()}
 document.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset.k){D[t.dataset.k]=t.value;if(t.dataset.k==='clienteNome'){const c=Object.values(S.clientes).find(c=>c.nome===t.value);if(c){Object.assign(D,{clienteDoc:c.doc,clienteEnd:c.end,clienteFone:c.fone,clienteEmail:c.email});for(const k of['clienteDoc','clienteEnd','clienteFone','clienteEmail']){const el=$(`[data-k=${k}]`);if(el)el.value=D[k]}}}}

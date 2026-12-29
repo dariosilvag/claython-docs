@@ -6,23 +6,21 @@
 const item=(ic,nome,faz,sel)=>[ic,nome,faz,sel];
 const PASSOS_TOUR=[
  {aba:'hoje',ic:'lista',titulo:'Este é o menu',texto:'Cada botão abre uma parte do sistema.',alvo:['#nav'],itens:[
-  ['hoje','Hoje','o que precisa da sua atenção'],['doc','Documento','orçamentos, contratos e recibos'],['chk','Checklist','acompanhar o serviço e as fotos'],['fin','Financeiro','o que entrou, saiu e falta receber'],['posts','Posts','artes para redes sociais'],['cli','Cadastros','clientes, itens e sua empresa']]
-  .map(([v,n,f])=>item(v==='cli'?'cad':v==='hoje'?'ver':v,n,f,`#nav [data-v="${v}"]`))},
- {aba:'itens',ic:'cad',titulo:'Comece pelos cadastros',texto:'Você preenche uma vez e usa em todos os documentos.',alvo:['#app .sub','#nav [data-v="cli"]'],itens:[
-  item('cli','Clientes','nome e contato de cada um','.sub [data-v="cli"]'),item('itens','Catálogo','serviços e insumos com preço','.sub [data-v="itens"]'),item('emp','Empresa','seus dados, banco e assinatura','.sub [data-v="emp"]'),item('brilho','Marca','logotipo e cor dos documentos','.sub [data-v="marca"]')]},
+  ['hoje','hoje','Início','o que precisa da sua atenção'],['hist','doc','Documentos','orçamentos, contratos e recibos'],['chk','chk','Serviços','acompanhar o serviço e as fotos'],['fin','fin','Dinheiro','o que entrou, saiu e falta receber'],['mais','lista','Mais','clientes, sua empresa e o resto']]
+  .map(([v,i,n,f])=>item(i,n,f,`#nav [data-v="${v}"]`))},
+ {aba:'mais',ic:'cad',titulo:'Comece pelos cadastros',texto:'Você preenche uma vez e usa em todos os documentos.',alvo:['#app .rd-lista','#nav [data-v="mais"]'],itens:[
+  item('cli','Clientes','nome e contato de cada um','.rd-lista [data-v="cli"]'),item('itens','Catálogo de preços','serviços e insumos','.rd-lista [data-v="itens"]'),item('emp','Minha empresa','dados, banco e assinatura','.rd-lista [data-v="emp"]'),item('brilho','Logotipo e cor','a cara dos documentos','.rd-lista [data-v="marca"]')]},
  /* "ou" vale quando o alvo não existe (sistema sem o orçamento em passos) */
- {aba:'doc',ic:'doc',titulo:'Orçamento em 4 passos',texto:'Preencha e toque em "Avançar". No fim, gere o documento para baixar ou enviar pelo WhatsApp. Ele fica guardado em "Salvos".',alvo:['#app .ps-ind'],itens:[
+ {aba:'doc',ic:'doc',titulo:'Orçamento em 4 passos',texto:'Preencha e toque em "Avançar". No fim, gere o documento para baixar ou enviar pelo WhatsApp. Ele fica guardado em "Documentos".',alvo:['#app .ps-ind'],itens:[
   item('cli','Cliente','para quem é','.ps-ind li:nth-child(1)'),item('itens','Itens','o que vai fazer ou vender','.ps-ind li:nth-child(2)'),item('dinheiro','Valores','desconto, pagamento e prazo','.ps-ind li:nth-child(3)'),item('ver','Resumo','confira e gere','.ps-ind li:nth-child(4)')],
-  ou:{ic:'pdf',titulo:'Confira e gere',texto:'Depois de gerar, dá para baixar em PDF ou Word e enviar pelo WhatsApp. Ele fica guardado em "Salvos".',alvo:['#app .acoes','#nav [data-v="doc"]'],itens:[
+  ou:{ic:'pdf',titulo:'Confira e gere',texto:'Depois de gerar, dá para baixar em PDF ou Word e enviar pelo WhatsApp. Ele fica guardado em "Documentos".',alvo:['#app .acoes','#nav [data-v="hist"]'],itens:[
   item('salvar','Gerar documento','salva e numera','.acoes [data-a="gerar"]'),item('ver','Ver prévia','mostra como vai ficar','.acoes [data-a="ver"]')]}},
- {aba:'doc',ic:'copiar',titulo:'Outros documentos',texto:'Em "Fazer outro tipo de documento" você escolhe:',abre:'#app [data-ps-d="tipo"]',alvo:['#app .tipos','#nav [data-v="doc"]'],itens:[
-  item('doc','Orçamento','o preço do serviço','.tipos [data-v="orc"]'),item('slides','Proposta','oferta mais detalhada','.tipos [data-v="pro"]'),item('caneta','Contrato','o combinado, para assinar','.tipos [data-v="ctr"]'),item('dinheiro','Recibo','comprova o pagamento','.tipos [data-v="rec"]'),item('chk','Relatório','o que foi entregue','.tipos [data-v="rel"]'),item('posts','Apresentação','slides para vender','.tipos [data-v="apr"]')]},
+ {aba:'hist',ic:'copiar',titulo:'Todos os documentos',texto:'Aqui ficam os salvos. Em "Novo documento" você escolhe orçamento, proposta, contrato, recibo, relatório ou apresentação.',alvo:['#app .rd-novo','#nav [data-v="hist"]'],itens:[]},
  {aba:'chk',ic:'chk',titulo:'Acompanhe o serviço',texto:'Cada orçamento salvo vira um serviço aqui. Marque o que foi feito, tire fotos e colha a assinatura.',alvo:['#app .sub','#nav [data-v="chk"]'],itens:[
-  item('chk','Serviços','o que falta fazer','.sub [data-v="chk"]'),item('itens','Equipamentos','o histórico de cada aparelho','.sub [data-v="equip"]'),item('hist','Agenda','datas de visitas e serviços','.sub [data-v="agenda"]'),item('cli','Equipe','serviços dos técnicos','.sub [data-v="equipe"]'),item('zap','Avisos','contratos e garantias a vencer','.sub [data-v="avisos"]')]},
+  item('chk','Serviços','o que falta fazer','.sub [data-v="chk"]'),item('hist','Agenda','datas de visitas e serviços','.sub [data-v="agenda"]')]},
  {aba:'fin',ic:'fin',titulo:'Cuide do dinheiro',texto:'Lance o que entra e o que sai, e veja quem está devendo.',alvo:['#app .sub','#nav [data-v="fin"]'],itens:[
-  item('lista','Lançamentos','entradas e despesas','.sub [data-v="fin"]'),item('zap','Pix','cobrança com QR code','.sub [data-v="pix"]'),item('doc','Contador','resumo do mês','.sub [data-v="resumo"]'),item('dinheiro','Margem','quanto sobrou em cada serviço','.sub [data-v="margem"]'),item('itens','Estoque','o que você tem guardado','.sub [data-v="estoque"]'),item('chk','Compras','o que falta comprar','.sub [data-v="compras"]')]},
- {aba:'posts',ic:'posts',titulo:'Divulgue seu trabalho',texto:'Escolha o tipo, envie a foto e baixe a arte pronta, com legenda.',alvo:['#app .posts .card','#nav [data-v="posts"]'],itens:[]},
- {aba:'hoje',ic:'cfg',titulo:'Configurações',texto:'Na engrenagem: aparência, padrões dos documentos e cópia de segurança. Para rever este passeio, toque em "Ver o tutorial".',alvo:['#cfg'],itens:[]}
+  item('lista','Lançamentos','entradas e despesas','.sub [data-v="fin"]'),item('zap','Cobrar com Pix','cobrança com QR code','.sub [data-v="pix"]')]},
+ {aba:'mais',ic:'cfg',titulo:'Ajustes',texto:'Em "Mais" ficam também equipe, estoque, posts e os ajustes. Para rever este passeio, abra os Ajustes e toque em "Ver o tutorial".',alvo:['#app [data-v="cfg"]','#nav [data-v="mais"]'],itens:[]}
 ];
 document.head.insertAdjacentHTML('beforeend',`<style>
 #tour{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:hidden;color:var(--tx)}

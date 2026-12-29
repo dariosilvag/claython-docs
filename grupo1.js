@@ -157,7 +157,7 @@ function telaHoje(){
  if(orc.length)partes.push(cartao('Orçamentos esperando resposta',orc.slice(0,5).map(([id,d])=>`<div class="lst"><div class="info"><b>${esc(d.numero)}</b> · ${esc(nomeDoc(d))}<div class="mu">${dt(d.data)} · ${brl(total(d))}</div>${situacaoHtml(id,d)}</div><div class="row"><button class="o" data-a="abrir" data-v="${esc(id)}">Abrir</button></div></div>`).join(''),verTodos(orc.length,'hist','Ver os salvos')));
  if(andamento.length)partes.push(cartao('Serviços em andamento',andamento.slice(0,5).map(([k,s])=>`<button type="button" class="serv" data-g1="servico" data-v="${esc(k)}"><b>${esc(s.titulo||'Serviço sem nome')}</b><span class="mu">${esc(s.clienteNome)}</span>${barra(s)}</button>`).join(''),verTodos(andamento.length,'chk','Ver os serviços')));
  if(falta.length)partes.push(cartao('Estoque acabando',falta.slice(0,5).map(([,x])=>`<div class="lst"><span>${esc(x.nome)}</span><b>${esc(x.qtd)} ${esc(x.un)}</b></div>`).join(''),'<button class="o grande" data-a="aba" data-v="estoque">Abrir o estoque</button>'));
- return`<div class="card"><h2>Hoje</h2><p class="mu">${dia.charAt(0).toUpperCase()+dia.slice(1)}</p>${botao('novoOrc','','Novo orçamento','mais','b grande')}${botao('resumo','','Resumo da semana por e-mail','doc','o grande')}</div>`+(partes.join('')||cartao('Em dia','<p class="mu">Nada pendente para hoje.</p>'));
+ return`<div class="card"><h2>Hoje</h2><p class="mu">${dia.charAt(0).toUpperCase()+dia.slice(1)}</p>${botao('novoOrc','','Novo orçamento','mais','b grande')}</div>`+(partes.join('')||cartao('Em dia','<p class="mu">Nada pendente para hoje.</p>'))+botao('resumo','','Resumo da semana por e-mail','doc','o grande');
 }
 
 /* ---------- e-mail sem serviço externo: abre o aplicativo de e-mail do aparelho ---------- */
@@ -209,7 +209,7 @@ enfeitar=function(){
  const app=$('#app');
  /* algumas telas chamam enfeitar de novo sem remontar: não repetir o que já foi posto */
  if(app.firstElementChild?.dataset.g1ok)return;if(app.firstElementChild)app.firstElementChild.dataset.g1ok=1;
- if(tab==='hist')app.querySelectorAll('button[data-a="abrir"]').forEach(b=>b.insertAdjacentHTML('afterend',botao('copiar',b.dataset.v,'Copiar','copiar')));
+ /* a cópia fica no botão Opções de cada documento */
  if(tab==='doc')app.querySelector('.card.pronto .acoes')?.insertAdjacentHTML('beforeend',botao('email','','Enviar por e-mail','doc'));
  if(tab==='itens'&&Object.keys(S.itens).length)app.querySelector('.card').insertAdjacentHTML('beforebegin',`<div class="card"><h2>Preços</h2>${botao('reajuste','','Reajustar preços em massa','dinheiro','o grande')}${desfazer?botao('desfazer','',`Desfazer o último reajuste (${desfazer.n})`,'trocar','o grande'):''}</div>`);
  if(tab==='chk'&&!chkAberto){

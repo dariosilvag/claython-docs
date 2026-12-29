@@ -87,7 +87,7 @@ const assinado=s=>!!s.assin&&s.assin.base===baseServ(s);
 /* orçamentos, propostas e contratos salvos que não têm um serviço só deles na lista */
 function foraDaLista(na){
  const fora=Object.entries(S.documentos).filter(([id,d])=>['orc','pro','ctr'].includes(d.tipo)&&!na.includes(id)&&!S.servicos[id]?.oculto).sort((a,b)=>(b[1].data+b[1].numero).localeCompare(a[1].data+a[1].numero));
- return fora.length?`<details class="card"><summary>Adicionar um orçamento salvo (${fora.length})</summary><p class="mu">Se algum não aparece acima, toque em Adicionar.</p>${fora.map(([id,d])=>`<div class="lst"><div class="info">${esc(d.numero)}<div class="mu">${esc(d.clienteNome||'(sem cliente)')}</div></div><button class="o" data-a="chkTrazer" data-v="${esc(id)}">Adicionar</button></div>`).join('')}</details>`:'';
+ return`<details class="card"><summary>Adicionar um orçamento salvo (${fora.length})</summary><p class="mu">${fora.length?'Se algum não aparece acima, toque em Adicionar.':'Todos os orçamentos, propostas e contratos salvos já estão na lista. Se falta algum, ele ainda não foi salvo em Documentos.'}</p>${fora.map(([id,d])=>`<div class="lst"><div class="info">${esc(d.numero)}<div class="mu">${esc(d.clienteNome||'(sem cliente)')}</div></div><button class="o" data-a="chkTrazer" data-v="${esc(id)}">Adicionar</button></div>`).join('')}</details>`;
 }
 function telaChk(){
  if(chkAberto){const s=servicos()[chkAberto];if(s)return telaServ(chkAberto,s);chkAberto=''}
@@ -96,7 +96,7 @@ function telaChk(){
  return`<div class="card"><h2>Checklist dos serviços</h2><p class="mu">Toque no serviço para começar.</p>${todos.map(([k,s])=>`<button class="serv" data-a="chkAbrir" data-v="${esc(k)}"><b>${esc(s.titulo||'Serviço sem nome')}</b><span class="mu">${esc([s.clienteNome||'(sem cliente)',s.ref].filter(Boolean).join(' · '))}</span>${barra(s)}</button>`).join('')||'<p class="mu">Nenhum serviço ainda. Salve um orçamento ou crie um abaixo.</p>'}</div>
  ${foraDaLista(todos.map(([k])=>k))}
  <details class="card"><summary>Criar um serviço sem orçamento</summary><label>Qual é o serviço<input id="chkNome" placeholder="ex.: Manutenção da câmara frigorífica"></label><label>Cliente<input id="chkCli" list="dlCli"></label><button class="b" data-a="chkNovo">Criar serviço</button></details><datalist id="dlCli"></datalist>
- ${ocultos.length?`<details class="card"><summary>Excluídos (${ocultos.length})</summary>${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</details>`:''}`;
+ <details class="card"><summary>Excluídos (${ocultos.length})</summary>${ocultos.length?'':'<p class="mu">Nenhum serviço excluído.</p>'}${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</details>`;
 }
 const cs=(k,rot,v,ph='')=>`<label>${rot}<input data-s="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
 const det=(id,titulo,corpo)=>`<details class="card" data-det="${id}"${chkDet.has(id)?' open':''}><summary>${titulo}</summary>${corpo}</details>`;
