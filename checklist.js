@@ -31,7 +31,9 @@ function gruposDoc(){
  const g={},peso={pro:1,orc:2,ctr:3};
  for(const[id,d]of Object.entries(S.documentos)){
   if(!peso[d.tipo]||d.status==='recusado')continue;
-  const k=d.origem||id,v=g[k]||(g[k]={docs:[]});v.docs.push(d);
+  /* quem troca o tipo de um documento salvo e muda o cliente cria outro serviço, não uma versão do anterior */
+  const raiz=S.documentos[d.origem],quem=x=>x.semCliente?'':String(x.clienteNome||'').trim().toLowerCase();
+  const k=raiz&&quem(raiz)!==quem(d)?id:d.origem||id,v=g[k]||(g[k]={docs:[]});v.docs.push(d);
   if(!v.doc||peso[d.tipo]>peso[v.doc.tipo])v.doc=d;
  }
  return g;
@@ -82,13 +84,19 @@ const barra=s=>`<span class="prog"><i style="width:${totalItens(s)?Math.round(fe
 const baseServ=s=>JSON.stringify([s.titulo.trim(),s.clienteNome.trim(),s.itens.filter(i=>i.feito&&i.t.trim()).map(i=>[i.t.trim(),i.obs.trim()]),s.materiais.trim(),s.notas.trim(),...OPCOES.filter(k=>k!=='semAssin'&&k in s.rel).map(k=>[k,s.rel[k]])]);
 const assinado=s=>!!s.assin&&s.assin.base===baseServ(s);
 
+/* orçamentos, propostas e contratos salvos que não têm um serviço só deles na lista */
+function foraDaLista(na){
+ const fora=Object.entries(S.documentos).filter(([id,d])=>['orc','pro','ctr'].includes(d.tipo)&&!na.includes(id)&&!S.servicos[id]?.oculto).sort((a,b)=>(b[1].data+b[1].numero).localeCompare(a[1].data+a[1].numero));
+ return fora.length?`<details class="card"><summary>Adicionar um orçamento salvo (${fora.length})</summary><p class="mu">Se algum não aparece acima, toque em Adicionar.</p>${fora.map(([id,d])=>`<div class="lst"><div class="info">${esc(d.numero)}<div class="mu">${esc(d.clienteNome||'(sem cliente)')}</div></div><button class="o" data-a="chkTrazer" data-v="${esc(id)}">Adicionar</button></div>`).join('')}</details>`:'';
+}
 function telaChk(){
  if(chkAberto){const s=servicos()[chkAberto];if(s)return telaServ(chkAberto,s);chkAberto=''}
  const todos=Object.entries(servicos()).filter(([,s])=>!s.oculto).sort((a,b)=>(situacaoServ(a[1])==='Relatório gerado')-(situacaoServ(b[1])==='Relatório gerado')||b[1].criado-a[1].criado);
  const ocultos=Object.entries(S.servicos).filter(([,s])=>s.oculto);
  return`<div class="card"><h2>Checklist dos serviços</h2><p class="mu">Toque no serviço para começar.</p>${todos.map(([k,s])=>`<button class="serv" data-a="chkAbrir" data-v="${esc(k)}"><b>${esc(s.titulo||'Serviço sem nome')}</b><span class="mu">${esc([s.clienteNome||'(sem cliente)',s.ref].filter(Boolean).join(' · '))}</span>${barra(s)}</button>`).join('')||'<p class="mu">Nenhum serviço ainda. Salve um orçamento ou crie um abaixo.</p>'}</div>
+ ${foraDaLista(todos.map(([k])=>k))}
  <details class="card"><summary>Criar um serviço sem orçamento</summary><label>Qual é o serviço<input id="chkNome" placeholder="ex.: Manutenção da câmara frigorífica"></label><label>Cliente<input id="chkCli" list="dlCli"></label><button class="b" data-a="chkNovo">Criar serviço</button></details><datalist id="dlCli"></datalist>
- ${ocultos.length?`<details class="card"><summary>Tirados da lista (${ocultos.length})</summary>${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</details>`:''}`;
+ ${ocultos.length?`<details class="card"><summary>Excluídos (${ocultos.length})</summary>${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</details>`:''}`;
 }
 const cs=(k,rot,v,ph='')=>`<label>${rot}<input data-s="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
 const det=(id,titulo,corpo)=>`<details class="card" data-det="${id}"${chkDet.has(id)?' open':''}><summary>${titulo}</summary>${corpo}</details>`;
@@ -103,7 +111,7 @@ function passoMarcar(s){
  <div class="linha" style="margin-top:10px"><input id="chkItem" placeholder="Outra coisa que foi feita" aria-label="Novo item" enterkeyhint="done"><button class="b" data-a="chkAdd">Incluir</button></div></div>
  <div class="card"><label>Observações (se quiser)<textarea data-s="notas" rows="3" placeholder="ex.: cliente pediu para voltar na sexta">${esc(s.notas)}</textarea></label></div>
  ${escolheEquip(s)}
- ${det('dados','Mais detalhes do serviço',`${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('clienteDoc','CPF / CNPJ',s.clienteDoc)}${cs('clienteFone','Telefone',s.clienteFone)}${cs('clienteEnd','Endereço',s.clienteEnd)}${cs('clienteEmail','E-mail',s.clienteEmail)}${cs('local','Local',s.local)}${cs('ref','Referência',s.ref)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label><button class="o del" data-a="chkOcultar">Tirar da lista</button>`)}
+ ${det('dados','Mais detalhes do serviço',`${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('clienteDoc','CPF / CNPJ',s.clienteDoc)}${cs('clienteFone','Telefone',s.clienteFone)}${cs('clienteEnd','Endereço',s.clienteEnd)}${cs('clienteEmail','E-mail',s.clienteEmail)}${cs('local','Local',s.local)}${cs('ref','Referência',s.ref)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label>`)}
  ${det('opc','Mais opções do relatório',opcoesRel(s))}
  <button class="b grande" data-a="chkPasso" data-v="2">Continuar para as fotos</button>`;
 }
@@ -137,7 +145,8 @@ function telaServ(k,s){
  <div class="card"><b>${esc(s.titulo||'Serviço sem nome')}</b><div class="mu">${esc([s.clienteNome,s.ref].filter(Boolean).join(' · '))}</div>${barra(s)}</div>
  ${chkVer?`<button class="b grande" data-a="chkVer">Voltar ao checklist</button><div id="chkPrev"><p class="mu">Montando a prévia…</p></div>${(queueMicrotask(desenhaPrevia),'')}`:`<div class="sub">${['Marcar','Fotos','Assinar'].map((r,i)=>`<button class="${chkPasso===i+1?'on':''}" data-a="chkPasso" data-v="${i+1}">${i+1}. ${r}</button>`).join('')}</div>
  <button class="o grande" data-a="chkVer" style="margin-bottom:12px">Ver prévia do relatório</button>
- ${[passoMarcar,passoFotos,passoAssinar][chkPasso-1](s)}`}`;
+ ${[passoMarcar,passoFotos,passoAssinar][chkPasso-1](s)}
+ <button class="o del grande" data-a="chkOcultar" style="margin-top:14px">Excluir este serviço do checklist</button>`}`;
 }
 /* monta o relatório com o que está no checklist e já salva */
 /* só troca no relatório o que mudou no checklist desde a última vez; o que foi ajustado na aba Documento fica.
@@ -224,6 +233,7 @@ async function acaoChk(a,v){
  if(a==='chkLista'){chkAberto='';render();return true}
  if(a==='chkNovo'){const t=$('#chkNome').value.trim(),c=$('#chkCli').value.trim();if(!t){msg('Diga qual é o serviço.');return true}
   const id=uid(),x=Object.values(S.clientes).find(y=>y.nome===c);S.servicos[id]=limpaServ({titulo:t,clienteNome:c,clienteDoc:x?.doc,clienteEnd:x?.end,clienteFone:x?.fone,clienteEmail:x?.email,itens:[{t}]});await salvaServ(id);abreServ(id);return true}
+ if(a==='chkTrazer'){const d=S.documentos[v];if(!d)return true;S.servicos[v]=servDoDoc({doc:d,docs:[d]});S.servicos[v].orig=retrato(S.servicos[v]);if(await salvaServ(v))abreServ(v);else{delete S.servicos[v];render()}return true}
  if(a==='chkVoltar'){pegaServ(v).oculto=false;await salvaServ(v);render();return true}
  if(!/^chk/.test(a))return false;
  const s=pegaServ(k);if(!s)return true;
