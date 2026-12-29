@@ -73,25 +73,34 @@ module.exports = async (req, res) => {
       if (!['aprovado', 'ajuste'].includes(decisao) || nome.split(/\s+/).length < 2) return fim(400, { erro: 'Escreva seu nome completo.' });
       if (decisao === 'ajuste' && !recado) return fim(400, { erro: 'Conte o que precisa mudar.' });
       const quando = new Date().toISOString();
-      /* aprova primeiro o documento, e só se ele ainda for o mesmo que o cliente está vendo */
-      if (decisao === 'aprovado' && l.resposta?.decisao !== 'aprovado') {
-        let velho = false;
-        await L.alterar('dados/documentos.json', docs => {
-          const d = docs?.[l.ref];
-          velho = mudou(d);
-          return velho ? undefined : { ...docs, [l.ref]: { ...d, status: 'aprovado', aprovacao: { nome, quando, total: l.dados.total } } };
-        });
-        if (velho) return fim(409, { erro: 'O orçamento mudou depois deste link. Peça um novo à empresa.' });
-      }
-      let ok = false;
+      /* primeiro reserva a resposta no link: de dois envios juntos, só um chega a mexer no orçamento */
+      let ok = false, antes;
       await L.alterar(E.LNK, todos => {
         const n = { ...(todos || {}) };
         ok = !!n[t] && !n[t].substituido && n[t].resposta?.decisao !== 'aprovado';
         if (!ok) return undefined;
+        antes = n[t].resposta;
         n[t] = { ...n[t], resposta: { decisao, nome, texto: recado, quando } };
         return n;
       });
       if (!ok) return fim(409, { erro: 'Este orçamento já foi aprovado.' });
+      if (decisao === 'aprovado') {
+        const solta = () => L.alterar(E.LNK, todos => {
+          if (todos?.[t]?.resposta?.quando !== quando || todos[t].resposta.nome !== nome) return undefined;
+          const { resposta, ...resto } = todos[t];
+          return { ...todos, [t]: antes ? { ...resto, resposta: antes } : resto };
+        });
+        /* só aprova se o orçamento ainda for o mesmo que o cliente está vendo */
+        let velho = false;
+        try {
+          await L.alterar('dados/documentos.json', docs => {
+            const d = docs?.[l.ref];
+            velho = mudou(d);
+            return velho ? undefined : { ...docs, [l.ref]: { ...d, status: 'aprovado', aprovacao: { nome, quando, total: l.dados.total } } };
+          });
+        } catch (e) { await solta(); throw e; }
+        if (velho) { await solta(); return fim(409, { erro: 'O orçamento mudou depois deste link. Peça um novo à empresa.' }); }
+      }
       return fim(200, {});
     }
     const r = l.resposta;

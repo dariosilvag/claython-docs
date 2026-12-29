@@ -34,7 +34,8 @@ async function mudaOrdem(id, podeSer, fn) {
   return erro;
 }
 /* qualquer mudança no que foi feito derruba a assinatura do cliente */
-const mexeu = o => { o.assin = null; o.status = 'andamento'; };
+/* e sobe a versão: quem ainda vê o serviço antigo em outro aparelho não consegue assinar */
+const mexeu = o => { o.assin = null; o.status = 'andamento'; o.versao = (o.versao || 0) + 1; };
 
 /* volta da cópia de segurança: só acrescenta o que falta, nunca escreve por cima do que existe */
 async function restaura(b) {
@@ -160,13 +161,17 @@ module.exports = async (req, res) => {
           o.fotos.push({ id, fase: b.fase }); mexeu(o);
         });
       } else if (acao === 'tirarFoto') {
-        erro = await mudaOrdem(b.ordem, minha, o => { o.fotos = o.fotos.filter(f => f.id !== b.foto); mexeu(o); });
+        erro = await mudaOrdem(b.ordem, minha, o => {
+          const n = o.fotos.length;
+          o.fotos = o.fotos.filter(f => f.id !== b.foto);
+          if (o.fotos.length !== n) mexeu(o);
+        });
       } else {
         const nome = txt(b.nome, 100), doc = txt(b.doc, 30);
         if (nome.split(/\s+/).length < 2 || doc.replace(/\W/g, '').length < 5) return fim(400, { erro: 'Informe o nome completo e o CPF ou RG.' });
         if (!E.imgOk(b.img, 'png', 80000)) return fim(400, { erro: 'Assinatura inválida.' });
         erro = await mudaOrdem(b.ordem, minha, o => {
-          if ((Number(b.versao) || 0) !== (o.versao || 0)) return 'O serviço foi alterado pela empresa. Confira e peça a assinatura de novo.';
+          if ((Number(b.versao) || 0) !== (o.versao || 0)) return 'O serviço foi alterado (pela empresa ou em outro aparelho). Confira e peça a assinatura de novo.';
           o.assin = { img: b.img, nome, doc, quando: new Date().toISOString() }; o.status = 'concluido';
         });
       }
