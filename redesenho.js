@@ -55,9 +55,11 @@ function novoDoc(){
  d.addEventListener('click',e=>{if(e.target.closest('[data-rd=continuar]')){d.close();return}const b=e.target.closest('[data-rd=tipo]');if(!b)return;d.close();D=novo(b.dataset.v);altera('');lsSet(DR,D);tab='doc';render();scrollTo(0,0)});
 }
 window.dialogo=dialogo;
+/* só estes viram serviço */
+const noChecklist=d=>['orc','pro','ctr'].includes(d.tipo);
 function opcoes(id){
  const x=S.documentos[id];if(!x)return;
- const d=dialogo(esc(x.numero),`<p class="mu">${esc(nomeDoc(x))}</p>${situacaoHtml(id,x)}<div class="rd-lista"><button data-a="abrir" data-v="${esc(id)}"><span>Abrir</span></button><button data-a="renomear" data-v="${esc(id)}"><span>Renomear</span></button><button data-g1="copiar" data-v="${esc(id)}"><span>Fazer uma cópia</span></button><button class="del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div>`);
+ const d=dialogo(esc(x.numero),`<p class="mu">${esc(nomeDoc(x))}</p>${situacaoHtml(id,x)}<div class="rd-lista"><button data-a="abrir" data-v="${esc(id)}"><span>Abrir</span></button>${noChecklist(x)?`<button data-rd="checklist" data-v="${esc(id)}"><span>Ver no checklist</span></button>`:''}<button data-a="renomear" data-v="${esc(id)}"><span>Renomear</span></button><button data-g1="copiar" data-v="${esc(id)}"><span>Fazer uma cópia</span></button><button class="del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div>`);
  d.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;
   if(b.dataset.g1==='copiar')setTimeout(()=>d.close());
   else if(b.dataset.a==='abrir'||b.dataset.a==='renomear'||b.dataset.a==='excluir'&&b.dataset.ok)setTimeout(()=>d.close())});
@@ -65,6 +67,7 @@ function opcoes(id){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-rd]');if(!b)return;
  if(b.dataset.rd==='continuar'){tab='doc';render();scrollTo(0,0)}
+ else if(b.dataset.rd==='checklist'){$('#hub')?.close();tab='chk';trazDoc(b.dataset.v)}
  else if(b.dataset.rd==='novo')novoDoc();else if(b.dataset.rd==='opcoes')opcoes(b.dataset.v)});
 const filtra=()=>{const q=busca.trim().toLowerCase();document.querySelectorAll('.rd-doc').forEach(e=>e.hidden=!!q&&!e.dataset.t?.includes(q))};
 document.addEventListener('input',e=>{if(e.target.id==='rdBusca'){busca=e.target.value;filtra()}});
@@ -100,7 +103,8 @@ function enxuga(){
  if(p){if(p.querySelector('.rd-dobra'))return;
   const resto=[...p.querySelectorAll('.acoes button')].filter(b=>!['zap','pdf'].includes(b.dataset.a));
   const d=dobra('pronto','Mais opções',false),l=document.createElement('div');l.className='rd-lista';l.append(...resto);d.append(l);p.append(d);
-  p.querySelectorAll('.acoes:empty').forEach(e=>e.remove());return}
+  p.querySelectorAll('.acoes:empty').forEach(e=>e.remove());
+  if(noChecklist(D))d.insertAdjacentHTML('beforebegin',`<button class="o grande" data-rd="checklist" data-v="${esc(D.id)}">Ver no checklist</button>`);return}
  /* formulários compridos: uma parte aberta por vez, com o título à vista */
  if(!['pro','rel','ctr'].includes(D.tipo)||$('#app .ps'))return;
  const partes=[...document.querySelectorAll('#app .card')].filter(c=>!c.closest('#prev,.rd-dobra')&&c.firstElementChild?.tagName==='H2');

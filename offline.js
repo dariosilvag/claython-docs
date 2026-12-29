@@ -170,7 +170,7 @@ const Offline=(()=>{
     if(r.ok&&x.rota==='equipe')await confirmado(x,await r.json().catch(()=>({})));
     else{
      /* o documento aceito entra na cópia do aparelho, já com o número que valeu */
-     if(r.ok&&x.rota==='dados'&&b.col){const g=await get('col:'+b.col);if(g!==undefined)await set('col:'+b.col,aplicaDados(b.col,g,[{...x,corpo:b}]))}
+     if(r.ok&&x.rota==='dados'&&b.col){const g=await get('col:'+b.col);if(g!==undefined)await set('col:'+b.col,aplicaDados(b.col,g,[{...x,corpo:b},...(await fila()).filter(y=>y.k!==x.k)]))}
      if(r.ok&&b!==x.corpo)document.dispatchEvent(new CustomEvent('offline-numero',{detail:{id:b.id,num:b.obj.numero}}));
      await tx('fila','readwrite',s=>s.delete(x.k));
     }
