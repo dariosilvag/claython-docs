@@ -32,7 +32,8 @@ function retrato(d) {
   const ed = Object.entries(d.ed || {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return { ...(ed.length ? { ed: crypto.createHash('sha256').update(JSON.stringify(ed)).digest('hex') } : {}), numero: txt(d.numero, 30), data: txt(d.data, 10), validade: txt(d.validade, 4) || '15', cliente: d.semCliente ? '' : txt(d.clienteNome, 100),
     itens, desconto: num(d.desconto), frete: num(d.frete), total, mensal: d.modal === 'mensal', meses: txt(d.meses, 3),
-    forma: txt(d.forma), prazo: txt(d.prazo), sinal: txt(d.sinal, 5), garantia: txt(d.garantia, 5), obs: txt(d.obs, 1500) };
+    forma: txt(d.forma), prazo: txt(d.prazo),
+    ...(txt(d.local) ? { local: txt(d.local) } : {}), ...(d.modal === 'mensal' ? { vence: Math.min(28, Math.max(1, Math.round(num(d.diaVenc)) || 10)) } : {}), sinal: txt(d.sinal, 5), garantia: txt(d.garantia, 5), obs: txt(d.obs, 1500) };
 }
 
 /* o que o cliente aprovou: preço e condições (a data e a validade não contam) */

@@ -142,7 +142,7 @@ module.exports = async (req, res) => {
       const tec = await tecnico(req, conta);
       if (!tec) return fim(401, { erro: 'Entre de novo.' });
       const minha = o => o.tecId === tec.id;
-      let erro;
+      let erro, envioId = '';
       if (acao === 'marcar') {
         erro = await mudaOrdem(b.ordem, minha, o => {
           const i = o.itens.find(i => i.id === b.item);
@@ -156,6 +156,7 @@ module.exports = async (req, res) => {
         if (!tem(ordens, b.ordem) || !minha(ordens[b.ordem])) return fim(404, { erro: 'Serviço não encontrado.' });
         /* o mesmo envio repetido (a resposta se perdeu) não vira uma segunda foto */
         const id = idOk(b.envio) ? crypto.createHash('sha256').update(`${tec.id}.${b.ordem}.${b.envio}`).digest('hex').slice(0, 20) : novoId();
+        envioId = id;
         await L.alterar(E.foto(id), v => (v ? undefined : { img: b.img }));
         erro = await mudaOrdem(b.ordem, minha, o => {
           if (o.fotos.some(f => f.id === id)) return '';
@@ -177,7 +178,7 @@ module.exports = async (req, res) => {
           o.assin = { img: b.img, nome, doc, quando: new Date().toISOString() }; o.status = 'concluido';
         });
       }
-      return erro ? fim(400, { erro }) : fim(200, {});
+      return erro ? fim(400, { erro }) : fim(200, envioId ? { id: envioId } : {});
     }
 
     /* ---------- dono ---------- */

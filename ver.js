@@ -8,7 +8,7 @@ async function carrega(){
  if(d.tipo==='acomp')return acomp(d.servico);
  if(d.tipo==='cadastro')return d.enviado?enviado():cadastro(d.empresa.nome);
  const o=d.orcamento,r=d.resposta;
- const cond=[o.forma&&'Pagamento: '+o.forma,+o.sinal>0&&!o.mensal&&`Sinal de ${o.sinal}% na aprovação`,o.prazo&&'Prazo: '+o.prazo,o.garantia&&`Garantia: ${o.garantia} dias`,o.obs].filter(Boolean);
+ const cond=[o.forma&&'Pagamento: '+o.forma,+o.sinal>0&&!o.mensal&&`Sinal de ${o.sinal}% na aprovação`,o.mensal&&o.vence&&`Vencimento todo dia ${o.vence}`,o.prazo&&'Prazo: '+o.prazo,o.local&&'Local: '+o.local,o.garantia&&`Garantia: ${o.garantia} dias`,o.obs].filter(Boolean);
  $('#app').innerHTML=`<div class="card"><h2>Orçamento ${esc(o.numero)}</h2><p class="mu">${esc(o.cliente)}${o.cliente?' · ':''}${dt(o.data)} · válido por ${esc(o.validade)} dias</p>
  <table>${o.itens.map(i=>`<tr><td>${esc(i.desc)}<br><span class="mu">${String(i.qtd).replace('.',',')} ${esc(i.un)} × ${brl(i.valor)}</span></td><td>${brl(i.total)}</td></tr>`).join('')}${o.desconto?`<tr><td>Desconto</td><td>- ${brl(o.desconto)}</td></tr>`:''}${o.frete?`<tr><td>Frete/deslocamento</td><td>${brl(o.frete)}</td></tr>`:''}</table>
  <p class="total">${brl(o.total)}${o.mensal?' <span class="mu">por mês</span>':''}</p>${cond.map(c=>`<p class="mu">${esc(c)}</p>`).join('')}</div>

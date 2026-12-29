@@ -43,7 +43,7 @@ const Offline=(()=>{
    const mexeu=()=>{o.assin=null;o.status='andamento';o.versao=(o.versao||0)+1};
    if(b.acao==='marcar'){const i=o.itens.find(i=>i.id===b.item);if(!i)continue;const obs=b.obs===undefined?i.obs:String(b.obs??'').trim().slice(0,500);
     if(i.feito!==!!b.feito||i.obs!==obs){i.feito=!!b.feito;i.obs=obs;mexeu()}}
-   else if(b.acao==='foto'){o.fotos.push({id:x.tmp,fase:b.fase});mexeu()}
+   else if(b.acao==='foto'){if(!o.fotos.some(f=>f.id===x.tmp)){o.fotos.push({id:x.tmp,fase:b.fase});mexeu()}}
    else if(b.acao==='tirarFoto'){const n=o.fotos.length;o.fotos=o.fotos.filter(f=>f.id!==b.foto);if(o.fotos.length!==n)mexeu()}
    else if(b.acao==='assinar'&&(b.versao||0)===(o.versao||0)){o.assin={img:b.img,nome:b.nome,doc:b.doc,quando:x.quando};o.status='concluido'}
   }
@@ -103,6 +103,8 @@ const Offline=(()=>{
   }
   if(b.acao==='entrar'){const r=await rede(url,init);if(r.ok){precisaEntrar=false;setTimeout(envia,50)}return r}
   if(!['marcar','foto','tirarFoto','assinar'].includes(b.acao))return rede(url,init);
+  /* a tela ainda pode mostrar o nome provisório de uma foto que já subiu */
+  if(b.acao==='tirarFoto'){const real=await get('id:'+b.foto);if(real){b={...b,foto:real};init={...init,body:JSON.stringify(b)}}}
   if(!(await fila()).length){
    try{const r=await rede(url,init);return r}catch{}
   }
@@ -134,6 +136,15 @@ const Offline=(()=>{
 
  /* ---------- envio da fila ---------- */
  const manda=corpo=>rede(corpo.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corpo.b)});
+ /* o envio aceito passa para a cópia guardada (senão ela volta no tempo se a internet cair de novo)
+    e a foto troca o nome provisório pelo do servidor, também nos pedidos de apagar que estão na fila */
+ const confirmado=(x,j)=>emOrdem(async()=>{
+  const real=x.corpo.acao==='foto'&&j.id;
+  if(real){await set('id:'+x.tmp,real);await set('tfoto:'+real,x.corpo.img);await del('tfoto:'+x.tmp);
+   for(const{k,...y}of await fila())if(y.corpo.acao==='tirarFoto'&&y.corpo.foto===x.tmp){y.corpo.foto=real;await tx('fila','readwrite',s=>s.put(y,k))}}
+  const g=await get('tec');if(g)await set('tec',aplicaTec(g,[real?{...x,tmp:real}:x]));
+  await tx('fila','readwrite',s=>s.delete(x.k));
+ });
  async function envia(){
   if(enviando)return;enviando=true;let total=0,fotos=0,negados=0;const avisos=[];
   try{
@@ -155,7 +166,8 @@ const Offline=(()=>{
     precisaEntrar=false;
     if(r.ok){total++;if(ehFoto(x))fotos++}
     else{negados++;const j=await r.json().catch(()=>({}));await set('falhas',[...(await get('falhas')||[]),{rota:x.rota,corpo:b,tmp:x.tmp,quando:x.quando,erro:j.erro||'Recusado pelo servidor.'}])}
-    await tx('fila','readwrite',s=>s.delete(x.k));
+    if(r.ok&&x.rota==='equipe')await confirmado(x,await r.json().catch(()=>({})));
+    else await tx('fila','readwrite',s=>s.delete(x.k));
    }
   }catch{}
   finally{emVoo=null;enviando=false;await conta()}
