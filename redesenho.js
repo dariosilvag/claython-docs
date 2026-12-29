@@ -15,7 +15,7 @@ Object.assign(SUB,{chk:'Serviços',agenda:'Agenda',fin:'Lançamentos',pix:'Cobra
 
 ABAS.mais=['Mais',()=>MAIS.map(([g,l])=>`<h3 class="rd-grupo">${g}</h3><div class="rd-lista">${l.map(([v,r,i])=>`<button data-a="aba" data-v="${v}">${ico(i,20)}<span>${r}</span></button>`).join('')}</div>`).join('')];
 
-const titulo=()=>tab==='hoje'?'Início':tab==='hist'?'Documentos':tab==='doc'?(S.documentos[D.id]?D.numero:'Novo '+TIPOS[D.tipo][1].toLowerCase()):tab==='chk'||tab==='agenda'?'Serviços':tab==='fin'||tab==='pix'?'Dinheiro':tab==='mais'?'Mais':MAIS.flatMap(g=>g[1]).find(i=>i[0]===tab)?.[1]||ABAS[tab]?.[0]||'';
+const titulo=()=>tab==='hoje'?'Início':tab==='hist'?'Documentos':tab==='doc'?(S.documentos[D.id]?D.numero:(D.tipo==='pro'||D.tipo==='apr'?'Nova ':'Novo ')+TIPOS[D.tipo][1].toLowerCase()):tab==='chk'||tab==='agenda'?'Serviços':tab==='fin'||tab==='pix'?'Dinheiro':tab==='mais'?'Mais':MAIS.flatMap(g=>g[1]).find(i=>i[0]===tab)?.[1]||ABAS[tab]?.[0]||'';
 
 const h1=document.createElement('p');h1.id='rdTitulo';document.querySelector('header .topo>div').insertBefore(h1,$('#modo'));
 
@@ -54,6 +54,7 @@ function novoDoc(){
  const d=dialogo('O que você quer fazer?',`${temRascunho()?'<p class="mu">Começar outro apaga o que ainda não foi gerado.</p>':''}<div class="rd-lista">${temRascunho()?'<button type="button" data-rd="continuar"><span><b>Continuar o que você começou</b></span></button>':''}${Object.entries(TIPOS).map(([k,v])=>`<button type="button" data-rd="tipo" data-v="${k}"><span>${v[1]}</span></button>`).join('')}</div>`);
  d.addEventListener('click',e=>{if(e.target.closest('[data-rd=continuar]')){d.close();return}const b=e.target.closest('[data-rd=tipo]');if(!b)return;d.close();D=novo(b.dataset.v);altera('');lsSet(DR,D);tab='doc';render();scrollTo(0,0)});
 }
+window.dialogo=dialogo;
 function opcoes(id){
  const x=S.documentos[id];if(!x)return;
  const d=dialogo(esc(x.numero),`<p class="mu">${esc(nomeDoc(x))}</p>${situacaoHtml(id,x)}<div class="rd-lista"><button data-a="abrir" data-v="${esc(id)}"><span>Abrir</span></button><button data-a="renomear" data-v="${esc(id)}"><span>Renomear</span></button><button data-g1="copiar" data-v="${esc(id)}"><span>Fazer uma cópia</span></button><button class="del" data-a="excluir" data-col="documentos" data-v="${esc(id)}">Excluir</button></div>`);
@@ -79,6 +80,7 @@ window.tiraRepetidos=function(){
  if(tab==='emp')[...document.querySelectorAll('#app [data-a=aba][data-v=marca]')].forEach(b=>b.remove());
  if(tab==='hist')filtra();
  if(tab==='doc'){
+  enxuga();
   /* "Novo documento" e "Fazer uma cópia" ficam na lista de documentos */
   document.querySelectorAll('#app .pronto [data-a=limpar],#app .pronto [data-a=duplicar]').forEach(b=>b.remove());
   const ed=$('#app .pronto [data-a=editarTxt]');if(ed)ed.lastChild.textContent='Editar o texto';
@@ -88,6 +90,24 @@ window.tiraRepetidos=function(){
  if(tab==='cli')document.querySelectorAll('#app button').forEach(b=>{if(b.textContent.trim()==='Atualizar')b.remove()});
  if(tab==='hoje'){const h=$('#app h2');if(h?.textContent.trim()==='Hoje')h.remove();$('#app .card')?.insertAdjacentHTML('beforebegin',continuar())}
 };
+
+/* ---------- dentro do documento: o principal à vista, o resto recolhido ---------- */
+const abertas=new Map();
+const dobra=(chave,rotulo,aberta)=>{const d=document.createElement('details');d.className='rd-dobra';d.open=abertas.get(chave)??aberta;const s=document.createElement('summary');s.textContent=rotulo;d.append(s);d.addEventListener('toggle',()=>abertas.set(chave,d.open));return d};
+function enxuga(){
+ /* documento pronto: enviar e baixar; o restante em "Mais opções" */
+ const p=$('#app .pronto');
+ if(p){if(p.querySelector('.rd-dobra'))return;
+  const resto=[...p.querySelectorAll('.acoes button')].filter(b=>!['zap','pdf'].includes(b.dataset.a));
+  const d=dobra('pronto','Mais opções',false),l=document.createElement('div');l.className='rd-lista';l.append(...resto);d.append(l);p.append(d);
+  p.querySelectorAll('.acoes:empty').forEach(e=>e.remove());return}
+ /* formulários compridos: uma parte aberta por vez, com o título à vista */
+ if(!['pro','rel','ctr'].includes(D.tipo)||$('#app .ps'))return;
+ const partes=[...document.querySelectorAll('#app .card')].filter(c=>!c.closest('#prev,.rd-dobra')&&c.firstElementChild?.tagName==='H2');
+ if(partes.length<3)return;
+ partes.forEach((c,i)=>{const h=c.firstElementChild,d=dobra(D.tipo+'|'+h.textContent.trim(),h.textContent.trim(),i===0);d.classList.add('card');h.remove();d.append(...c.childNodes);c.replaceWith(d)});
+ const limpar=$('#app .card [data-a=limpar]');if(limpar){limpar.classList.add('grande');$('#app').append(limpar)}
+}
 
 const estilo=document.createElement('style');
 estilo.textContent=`
@@ -105,7 +125,8 @@ body{font-size:16px}label{font-size:14px}.mu{font-size:14px}h2{font-size:17px}
 .rd-abrir{flex:1;min-width:0;text-align:left;background:none;border:0;color:var(--tx);font:16px system-ui,sans-serif;padding:8px 10px}.rd-abrir>*{display:block;overflow-wrap:anywhere}.rd-abrir>span{font-size:14px;color:var(--mu)}.rd-abrir>.rd-val{font-size:16px;color:var(--tx);margin-top:2px}.rd-val em{font-style:normal;font-size:12px;margin-left:6px}
 .rd-op{background:none;border:0;border-left:1px solid var(--ln);color:var(--ac);font:600 14px system-ui,sans-serif;min-width:72px}.rd-nome{flex:1;padding:8px}
 .rd-rascunho{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--ac);border-radius:14px;padding:12px 16px;margin:0 0 12px;color:var(--tx);font:16px system-ui,sans-serif}.rd-rascunho>*{display:block}.rd-rascunho>span{font-size:14px;color:var(--mu)}
-.rd-tot{margin-top:12px}#hub .sit{margin-bottom:12px}#hub .sit .tag{display:none}
+.rd-tot{margin-top:12px}details.rd-dobra.card>summary{font:700 17px Outfit,system-ui,sans-serif;min-height:32px}details.rd-dobra[open]>summary{margin-bottom:12px}.pronto .acoes>button{flex:1 1 100%}.pronto .rd-dobra{margin-top:10px}.pronto .rd-dobra>summary{min-height:44px;color:var(--ac);font-weight:600}
+#hub .sit{margin-bottom:12px}#hub .sit .tag{display:none}
 @media (min-width:900px){#rdTitulo{margin-top:8px}header h1{display:block}.rd-docs,.rd-lista{max-width:820px}}
 .sit .tag{display:none}.sit .tag.ruim{display:inline-block}`;
 document.head.append(estilo);

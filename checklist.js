@@ -33,7 +33,8 @@ function gruposDoc(){
   if(!peso[d.tipo]||d.status==='recusado')continue;
   /* quem troca o tipo de um documento salvo e muda o cliente cria outro serviço, não uma versão do anterior */
   const raiz=S.documentos[d.origem],quem=x=>x.semCliente?'':String(x.clienteNome||'').trim().toLowerCase();
-  const k=raiz&&quem(raiz)!==quem(d)?id:d.origem||id,v=g[k]||(g[k]={docs:[]});v.docs.push(d);
+  /* dois orçamentos (ou duas propostas) são dois serviços, mesmo que um tenha saído do outro */
+  const k=raiz&&(quem(raiz)!==quem(d)||raiz.tipo===d.tipo)?id:d.origem||id,v=g[k]||(g[k]={docs:[],ids:[]});v.docs.push(d);v.ids.push(id);
   if(!v.doc||peso[d.tipo]>peso[v.doc.tipo])v.doc=d;
  }
  return g;
@@ -84,18 +85,38 @@ const barra=s=>`<span class="prog"><i style="width:${totalItens(s)?Math.round(fe
 const baseServ=s=>JSON.stringify([s.titulo.trim(),s.clienteNome.trim(),s.itens.filter(i=>i.feito&&i.t.trim()).map(i=>[i.t.trim(),i.obs.trim()]),s.materiais.trim(),s.notas.trim(),...OPCOES.filter(k=>k!=='semAssin'&&k in s.rel).map(k=>[k,s.rel[k]])]);
 const assinado=s=>!!s.assin&&s.assin.base===baseServ(s);
 
-/* orçamentos, propostas e contratos salvos que não têm um serviço só deles na lista */
-function foraDaLista(na){
- const fora=Object.entries(S.documentos).filter(([id,d])=>['orc','pro','ctr'].includes(d.tipo)&&!na.includes(id)&&!S.servicos[id]?.oculto).sort((a,b)=>(b[1].data+b[1].numero).localeCompare(a[1].data+a[1].numero));
- return`<details class="card"><summary>Adicionar um orçamento salvo (${fora.length})</summary><p class="mu">${fora.length?'Se algum não aparece acima, toque em Adicionar.':'Todos os orçamentos, propostas e contratos salvos já estão na lista. Se falta algum, ele ainda não foi salvo em Documentos.'}</p>${fora.map(([id,d])=>`<div class="lst"><div class="info">${esc(d.numero)}<div class="mu">${esc(d.clienteNome||'(sem cliente)')}</div></div><button class="o" data-a="chkTrazer" data-v="${esc(id)}">Adicionar</button></div>`).join('')}</details>`;
+/* "Adicionar serviço": todos os orçamentos, propostas e contratos salvos, dizendo onde cada um está */
+const salvos=()=>Object.entries(S.documentos).filter(([,d])=>['orc','pro','ctr'].includes(d.tipo)).sort((a,b)=>(b[1].data+b[1].numero).localeCompare(a[1].data+a[1].numero));
+const chaveDoDoc=id=>S.servicos[id]?id:Object.entries(gruposDoc()).find(([,v])=>v.ids.includes(id))?.[0]||'';
+function novoServico(){
+ const todos=servicos();
+ const d=window.dialogo('Adicionar serviço',`<p class="mu">Escolha um documento salvo ou escreva um serviço novo.</p><div class="rd-lista">${salvos().map(([id,x])=>{const k=chaveDoDoc(id),s=todos[k];return`<button type="button" data-doc="${esc(id)}"><span><b>${esc(x.semCliente||!x.clienteNome?'(sem cliente)':x.clienteNome)}</b><br><span class="mu">${esc(x.numero)}${s?s.oculto?' · excluído':' · já está na lista':''}</span></span></button>`}).join('')||'<p class="mu" style="padding:12px 16px">Nenhum orçamento ou proposta salvo ainda.</p>'}</div>
+ <h3>Serviço sem documento</h3><label>Qual é o serviço<input id="chkNome" placeholder="ex.: Manutenção da câmara fria"></label><label>Cliente<input id="chkCli" list="dlCli"></label><datalist id="dlCli">${Object.values(S.clientes).map(c=>`<option value="${esc(c.nome)}">`).join('')}</datalist><button type="button" class="b grande" data-novo>Criar serviço</button>`);
+ d.addEventListener('click',async e=>{const b=e.target.closest('[data-doc],[data-novo]');if(!b)return;
+  if(b.dataset.doc){d.close();await trazDoc(b.dataset.doc);return}
+  const t=$('#chkNome').value.trim(),c=$('#chkCli').value.trim();if(!t){$('#chkNome').focus();$('#chkNome').placeholder='Diga qual é o serviço';return}
+  d.close();const id=uid(),x=Object.values(S.clientes).find(y=>y.nome===c);S.servicos[id]=limpaServ({titulo:t,clienteNome:c,clienteDoc:x?.doc,clienteEnd:x?.end,clienteFone:x?.fone,clienteEmail:x?.email,itens:[{t}]});await salvaServ(id);abreServ(id)});
+}
+/* abre o serviço do documento; se não há, cria; se estava excluído, traz de volta */
+async function trazDoc(id){
+ const x=S.documentos[id],k=chaveDoDoc(id),s=k&&servicos()[k];if(!x)return;
+ if(s){if(s.oculto){pegaServ(k).oculto=false;await salvaServ(k)}abreServ(k);return}
+ const n=servDoDoc({doc:x,docs:[x]});n.orig=retrato(n);S.servicos[id]=n;
+ if(await salvaServ(id))abreServ(id);else{delete S.servicos[id];render()}
+}
+/* itens de um documento salvo ou do catálogo entram como "a fazer" */
+function somaItens(s,nomes){
+ const tem=new Set(s.itens.map(i=>i.t.trim().toLowerCase()));let n=0;
+ for(const t of nomes.map(x=>String(x||'').trim()).filter(Boolean))if(!tem.has(t.toLowerCase())){s.itens.push({id:uid(),t,feito:false,obs:''});tem.add(t.toLowerCase());n++}
+ return n;
 }
 function telaChk(){
  if(chkAberto){const s=servicos()[chkAberto];if(s)return telaServ(chkAberto,s);chkAberto=''}
  const todos=Object.entries(servicos()).filter(([,s])=>!s.oculto).sort((a,b)=>(situacaoServ(a[1])==='Relatório gerado')-(situacaoServ(b[1])==='Relatório gerado')||b[1].criado-a[1].criado);
  const ocultos=Object.entries(S.servicos).filter(([,s])=>s.oculto);
- return`<div class="card"><h2>Checklist dos serviços</h2><p class="mu">Toque no serviço para começar.</p>${todos.map(([k,s])=>`<button class="serv" data-a="chkAbrir" data-v="${esc(k)}"><b>${esc(s.titulo||'Serviço sem nome')}</b><span class="mu">${esc([s.clienteNome||'(sem cliente)',s.ref].filter(Boolean).join(' · '))}</span>${barra(s)}</button>`).join('')||'<p class="mu">Nenhum serviço ainda. Salve um orçamento ou crie um abaixo.</p>'}</div>
- ${foraDaLista(todos.map(([k])=>k))}
- <details class="card"><summary>Criar um serviço sem orçamento</summary><label>Qual é o serviço<input id="chkNome" placeholder="ex.: Manutenção da câmara frigorífica"></label><label>Cliente<input id="chkCli" list="dlCli"></label><button class="b" data-a="chkNovo">Criar serviço</button></details><datalist id="dlCli"></datalist>
+ const g=gruposDoc(),numeros=(k,s)=>(g[k]?.docs.map(d=>d.numero).join(', '))||s.ref;
+ return`<button class="b grande" data-a="chkNovoHub" style="margin:0 0 12px">+ Adicionar serviço</button>
+ <div class="card"><h2>Serviços</h2>${todos.map(([k,s])=>`<button class="serv" data-a="chkAbrir" data-v="${esc(k)}"><b>${esc(s.titulo||'Serviço sem nome')}</b><span class="mu">${esc([s.clienteNome||'(sem cliente)',numeros(k,s)].filter(Boolean).join(' · '))}</span>${barra(s)}</button>`).join('')||'<p class="mu">Nenhum serviço ainda. Toque em "Adicionar serviço".</p>'}</div>
  <details class="card"><summary>Excluídos (${ocultos.length})</summary>${ocultos.length?'':'<p class="mu">Nenhum serviço excluído.</p>'}${ocultos.map(([k,s])=>`<div class="lst"><div>${esc(s.titulo||'Serviço sem nome')}<div class="mu">${esc(s.clienteNome)}</div></div><button class="o" data-a="chkVoltar" data-v="${esc(k)}">Trazer de volta</button></div>`).join('')}</details>`;
 }
 const cs=(k,rot,v,ph='')=>`<label>${rot}<input data-s="${k}" value="${esc(v)}" placeholder="${ph}"></label>`;
@@ -106,13 +127,13 @@ function opcoesRel(s){
  return`${campoOp('data','Data de execução','type="date"')}${lista('relTipo','Tipo de serviço',TIPOS_SERV)}${campoOp('relResp','Responsável técnico')}${area('relTestes','O que foi testado',3)}<h3>Medições</h3>${opc(s,'relMed').map((m,i)=>`<div class="item"><label>O que foi medido<input data-om="${i}" data-f="o" value="${esc(m.o)}"></label><div class="g2"><label>Antes<input data-om="${i}" data-f="a" value="${esc(m.a)}"></label><label>Depois<input data-om="${i}" data-f="d" value="${esc(m.d)}"></label></div><button class="o del" data-a="chkRmMed" data-v="${i}">Remover medição</button></div>`).join('')}<button class="o" data-a="chkAddMed">+ Medição</button>${lista('relSituacao','Como ficou na entrega',SITUACOES)}${area('relRecom','Recomendações ao cliente (uma por linha)',3)}${campoOp('garantia','Garantia (dias)','inputmode="numeric"')}${area('relEntrega','Texto de entrega',3)}${S.assinatura?`<label class="chk"><input type="checkbox" data-op="semAssin"${opc(s,'semAssin')?' checked':''}> Sair sem a assinatura da empresa</label>`:''}`;
 }
 function passoMarcar(s){
- return`<div class="card"><h2>O que foi feito</h2><p class="mu">Toque no item quando terminar.</p>${s.itens.map((it,i)=>`<div class="tarefa"><div class="linha"><button class="marca${it.feito?' on':''}" data-a="chkMarca" data-v="${i}" aria-pressed="${it.feito}"><span class="bola">${it.feito?ico('certo',18):''}</span><span>${esc(it.t||'Item sem nome')}</span></button><button class="o mais" data-a="chkNota" data-v="${i}" aria-label="Detalhar ${esc(it.t)}">${ico('caneta',18)}</button></div>${chkNota.has(i)||it.obs?`<textarea data-so="${i}" rows="2" placeholder="Detalhe o que foi feito" aria-label="Detalhe">${esc(it.obs)}</textarea>${chkNota.has(i)?`<button class="o del" data-a="chkRm" data-v="${i}">Remover item</button>`:''}`:''}</div>`).join('')}
- <div class="chips">${RAPIDOS.filter(r=>!s.itens.some(i=>i.t===r)).map(r=>`<button class="o" data-a="chkChip" data-v="${r}">+ ${r}</button>`).join('')}</div>
- <div class="linha" style="margin-top:10px"><input id="chkItem" placeholder="Outra coisa que foi feita" aria-label="Novo item" enterkeyhint="done"><button class="b" data-a="chkAdd">Incluir</button></div></div>
+ const docs=salvos(),cat=Object.entries(S.itens).sort((a,b)=>a[1].desc.localeCompare(b[1].desc));
+ const escolha=(id,rot,vazio,ops)=>ops.length?`<label>${rot}<select id="${id}"><option value="">${vazio}</option>${ops.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`:'';
+ return`<div class="card"><h2>O que fazer</h2><p class="mu">Toque no item quando terminar.</p>${s.itens.map((it,i)=>`<div class="tarefa"><div class="linha"><button class="marca${it.feito?' on':''}" data-a="chkMarca" data-v="${i}" aria-pressed="${it.feito}"><span class="bola">${it.feito?ico('certo',18):''}</span><span>${esc(it.t||'Item sem nome')}</span></button><button class="o mais" data-a="chkNota" data-v="${i}" aria-label="Detalhar ${esc(it.t)}">${ico('caneta',18)}</button></div>${chkNota.has(i)||it.obs?`<textarea data-so="${i}" rows="2" placeholder="Detalhe o que foi feito" aria-label="Detalhe">${esc(it.obs)}</textarea>${chkNota.has(i)?`<button class="o del" data-a="chkRm" data-v="${i}">Remover item</button>`:''}`:''}</div>`).join('')||'<p class="mu">Nenhum item. Adicione abaixo.</p>'}</div>
+ ${det('add','+ Adicionar item',`<div class="linha"><input id="chkItem" placeholder="Escreva o item" aria-label="Novo item" enterkeyhint="done"><button class="b" data-a="chkAdd">Incluir</button></div>${escolha('chkDoDoc','De um orçamento ou proposta','Escolher documento…',docs.map(([id,d])=>[id,d.numero+' · '+(d.clienteNome||'sem cliente')]))}${escolha('chkDoCat','Do catálogo','Escolher item…',cat.map(([id,i])=>[id,i.desc]))}<div class="chips">${RAPIDOS.filter(r=>!s.itens.some(i=>i.t===r)).map(r=>`<button class="o" data-a="chkChip" data-v="${r}">+ ${r}</button>`).join('')}</div>`)}
  <div class="card"><label>Observações (se quiser)<textarea data-s="notas" rows="3" placeholder="ex.: cliente pediu para voltar na sexta">${esc(s.notas)}</textarea></label></div>
- ${escolheEquip(s)}
- ${det('dados','Mais detalhes do serviço',`${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('clienteDoc','CPF / CNPJ',s.clienteDoc)}${cs('clienteFone','Telefone',s.clienteFone)}${cs('clienteEnd','Endereço',s.clienteEnd)}${cs('clienteEmail','E-mail',s.clienteEmail)}${cs('local','Local',s.local)}${cs('ref','Referência',s.ref)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label>`)}
- ${det('opc','Mais opções do relatório',opcoesRel(s))}
+ ${det('dados','Dados do serviço e equipamento',`${cs('titulo','Qual é o serviço',s.titulo)}${cs('clienteNome','Cliente',s.clienteNome)}${cs('clienteDoc','CPF / CNPJ',s.clienteDoc)}${cs('clienteFone','Telefone',s.clienteFone)}${cs('clienteEnd','Endereço',s.clienteEnd)}${cs('clienteEmail','E-mail',s.clienteEmail)}${cs('local','Local',s.local)}${cs('ref','Referência',s.ref)}<label>O que foi encontrado ou pedido<textarea data-s="problema" rows="2">${esc(s.problema)}</textarea></label><label>Materiais usados (um por linha)<textarea data-s="materiais" rows="3">${esc(s.materiais)}</textarea></label>${escolheEquip(s)}`)}
+ ${det('opc','Opções do relatório',opcoesRel(s))}
  <button class="b grande" data-a="chkPasso" data-v="2">Continuar para as fotos</button>`;
 }
 /* as fotos ficam dentro de cada serviço: antes, durante e depois */
@@ -144,7 +165,7 @@ function telaServ(k,s){
  return`<button class="o limpa" data-a="chkLista" style="margin:0 0 12px">Voltar para a lista</button>
  <div class="card"><b>${esc(s.titulo||'Serviço sem nome')}</b><div class="mu">${esc([s.clienteNome,s.ref].filter(Boolean).join(' · '))}</div>${barra(s)}</div>
  ${chkVer?`<button class="b grande" data-a="chkVer">Voltar ao checklist</button><div id="chkPrev"><p class="mu">Montando a prévia…</p></div>${(queueMicrotask(desenhaPrevia),'')}`:`<div class="sub">${['Marcar','Fotos','Assinar'].map((r,i)=>`<button class="${chkPasso===i+1?'on':''}" data-a="chkPasso" data-v="${i+1}">${i+1}. ${r}</button>`).join('')}</div>
- <button class="o grande" data-a="chkVer" style="margin-bottom:12px">Ver prévia do relatório</button>
+ ${chkPasso===3?'<button class="o grande" data-a="chkVer" style="margin-bottom:12px">Ver prévia do relatório</button>':''}
  ${[passoMarcar,passoFotos,passoAssinar][chkPasso-1](s)}
  <button class="o del grande" data-a="chkOcultar" style="margin-top:14px">Excluir este serviço do checklist</button>`}`;
 }
@@ -231,9 +252,7 @@ async function acaoChk(a,v){
  const k=chkAberto;
  if(a==='chkAbrir'){abreServ(v);return true}
  if(a==='chkLista'){chkAberto='';render();return true}
- if(a==='chkNovo'){const t=$('#chkNome').value.trim(),c=$('#chkCli').value.trim();if(!t){msg('Diga qual é o serviço.');return true}
-  const id=uid(),x=Object.values(S.clientes).find(y=>y.nome===c);S.servicos[id]=limpaServ({titulo:t,clienteNome:c,clienteDoc:x?.doc,clienteEnd:x?.end,clienteFone:x?.fone,clienteEmail:x?.email,itens:[{t}]});await salvaServ(id);abreServ(id);return true}
- if(a==='chkTrazer'){const d=S.documentos[v];if(!d)return true;S.servicos[v]=servDoDoc({doc:d,docs:[d]});S.servicos[v].orig=retrato(S.servicos[v]);if(await salvaServ(v))abreServ(v);else{delete S.servicos[v];render()}return true}
+ if(a==='chkNovoHub'){novoServico();return true}
  if(a==='chkVoltar'){pegaServ(v).oculto=false;await salvaServ(v);render();return true}
  if(!/^chk/.test(a))return false;
  const s=pegaServ(k);if(!s)return true;
@@ -251,8 +270,8 @@ async function acaoChk(a,v){
   if(!await geraRelatorio(k)){voltaRascunho(antes);return true}
   if(v==='ver'){tab='doc';render();scrollTo(0,0);msg('Relatório '+D.numero+' salvo. Confira à vontade.');avisaAssin()}else{await gera(v);avisaAssin();voltaRascunho(antes)}
   return true}
- if(a==='chkAdd'){const t=$('#chkItem').value.trim();if(!t){msg('Escreva o que foi feito.');return true}s.itens.push({id:uid(),t,feito:true,obs:''})}
- else if(a==='chkChip')s.itens.push({id:uid(),t:v,feito:true,obs:''});
+ if(a==='chkAdd'){const t=$('#chkItem').value.trim();if(!t){msg('Escreva o que foi feito.');return true}somaItens(s,[t])}
+ else if(a==='chkChip')somaItens(s,[v]);
  else if(a==='chkAddMed')s.rel.relMed=[...structuredClone(opc(s,'relMed')),{o:'',a:'',d:''}];
  else if(a==='chkRmMed'){const m=structuredClone(opc(s,'relMed'));m.splice(+v,1);s.rel.relMed=m}
  else if(a==='chkMarca')s.itens[v].feito=!s.itens[v].feito;
@@ -276,5 +295,8 @@ document.addEventListener('input',e=>{const t=e.target.dataset;if(!chkAberto||!C
 document.addEventListener('toggle',e=>{const id=e.target.dataset?.det;if(id)e.target.open?chkDet.add(id):chkDet.delete(id)},true);
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='chkItem'){e.preventDefault();$('[data-a=chkAdd]').click()}});
 document.addEventListener('change',e=>{const el=e.target,t=el.dataset,k=chkAberto;if(!k)return;
- if(t.sup){const a=[...el.files];el.value='';addFotosServ(k,a,t.sup,+t.si)}
+ if((el.id==='chkDoDoc'||el.id==='chkDoCat')&&el.value){const s=pegaServ(k),d=el.id==='chkDoDoc'&&S.documentos[el.value];
+  const n=somaItens(s,d?servDoDoc({doc:d,docs:[d]}).itens.map(i=>i.t):[S.itens[el.value]?.desc]);
+  render();salvaServ(k);msg(n?(n===1?'1 item adicionado.':n+' itens adicionados.'):'Nada novo para adicionar.')}
+ else if(t.sup){const a=[...el.files];el.value='';addFotosServ(k,a,t.sup,+t.si)}
  else if(CAMPOS_S.some(c=>t[c]!==undefined))salvaServ(k)});
