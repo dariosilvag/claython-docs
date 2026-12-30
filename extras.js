@@ -90,9 +90,11 @@ const baseAssin=(d,campos)=>[...campos.map(k=>String(d[k]||'').trim()),...Object
 const BASE_V1=['relTitulo','clienteNome','relServicos','relMateriais','relDiario'];
 /* as condições da entrega também fazem parte do que foi assinado */
 const BASE_V2=[...BASE_V1,'data','local','relTipo','relRef','relResp','relProblema','relTestes','relRecom','relSituacao','garantia','relEntrega'];
-const baseRel=d=>JSON.stringify({v:2,c:baseAssin(d,BASE_V2),med:d.relMed||[]});
+const baseRel2=d=>JSON.stringify({v:2,c:baseAssin(d,BASE_V2),med:d.relMed||[]});
+/* as fotos (e as legendas) também fazem parte do que foi assinado */
+const baseRel=d=>JSON.stringify({v:3,c:baseAssin(d,BASE_V2),med:d.relMed||[],f:(d.fotos||[]).map(f=>[f.id,f.fase,f.leg||'',f.serv||''])});
 /* assinaturas colhidas antes continuam valendo pela regra da época */
-const assinouRel=d=>assinOk(d.assinCli)&&(d.assinCliBase===baseRel(d)||d.assinCliBase===JSON.stringify(baseAssin(d,BASE_V1)));
+const assinouRel=d=>assinOk(d.assinCli)&&(d.assinCliBase===baseRel(d)||d.assinCliBase===baseRel2(d)||d.assinCliBase===JSON.stringify(baseAssin(d,BASE_V1)));
 function blocosRel(d,assin){
  const E=S.empresa,B=[];let n=0;const H=t=>B.push(['h',`${++n}. ${t}`]),P=t=>B.push(['p',t]);
  const cliente=d.semCliente?'':d.clienteNome;
