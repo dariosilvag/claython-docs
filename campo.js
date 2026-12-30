@@ -38,10 +38,11 @@ function telaEquip(){
 function formEquip(id,inicial,depois){
  const e=id?S.equip[id]:limpaEquip(inicial);
  const campo=(n,rot,ph)=>`<label>${rot}<input name="${n}" value="${esc(e[n])}" placeholder="${ph}" maxlength="120"></label>`;
- finDialogo(id?'Editar equipamento':'Novo equipamento',campo('nome','Nome do equipamento','ex.: Split 12.000 BTU da recepção')+campo('cliente','Cliente','')+campo('local','Onde fica','ex.: Loja Centro, 2º andar')+campo('obs','Modelo, série ou observação',''),v=>{
+ finDialogo(id?'Editar equipamento':'Novo equipamento',campo('nome','Nome do equipamento','ex.: Split 12.000 BTU da recepção')+campo('cliente','Cliente','')+campo('local','Onde fica','ex.: Loja Centro, 2º andar')+campo('obs','Modelo, série ou observação',''),async v=>{
   const o=limpaEquip({nome:v('nome').trim(),cliente:v('cliente').trim(),local:v('local').trim(),obs:v('obs').trim(),criado:e.criado});
   if(!o.nome)return'Dê um nome ao equipamento.';
-  const novoId=id||uid();gravar('equip',novoId,o).then(()=>depois?depois(novoId):render()).catch(()=>{});
+  /* o formulário só fecha depois de salvar: se o servidor recusar, o que foi digitado continua ali */
+  const novoId=id||uid();await gravar('equip',novoId,o);setTimeout(()=>depois?depois(novoId):render());
  });
 }
 
