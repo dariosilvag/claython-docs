@@ -111,15 +111,17 @@ const Offline=(()=>{
   if(!['marcar','foto','tirarFoto','assinar'].includes(b.acao))return rede(url,init);
   /* a tela ainda pode mostrar o nome provisório de uma foto que já subiu */
   if(b.acao==='tirarFoto'){const real=await get('id:'+b.foto);if(real){b={...b,foto:real};init={...init,body:JSON.stringify(b)}}}
+  let tentou=false;
   if(!(await fila()).length){
-   try{const r=await rede(url,init);return r}catch{}
+   try{const r=await rede(url,init);return r}catch{tentou=navigator.onLine!==false}
   }
   if(!await get('tec'))throw new TypeError('sem internet');
   if(b.acao==='assinar'&&(String(b.nome).trim().split(/\s+/).length<2||String(b.doc).replace(/\W/g,'').length<5))return resp({erro:'Informe o nome completo e o CPF ou RG.'},400);
   await emOrdem(async()=>{
    if(b.acao==='tirarFoto'){const x=(await fila()).find(x=>x.tmp===b.foto&&x.k!==emVoo);
-    if(x){await tx('fila','readwrite',s=>s.delete(x.k));await del('tfoto:'+b.foto);return}}
-   const item={rota:'equipe',corpo:b,quando:new Date().toISOString()};
+    /* só dá para cancelar o que nunca foi enviado; se já saiu (e a resposta se perdeu), envia o pedido de apagar */
+    if(x&&!x.tentou){await tx('fila','readwrite',s=>s.delete(x.k));await del('tfoto:'+b.foto);return}}
+   const item={rota:'equipe',corpo:b,quando:new Date().toISOString(),...(tentou?{tentou}:{})};
    if(b.acao==='foto'){item.tmp='aparelho'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await set('tfoto:'+item.tmp,b.img)}
    await tx('fila','readwrite',s=>s.add(item));
   });
@@ -155,7 +157,9 @@ const Offline=(()=>{
   if(enviando)return;enviando=true;let total=0,fotos=0,negados=0;const avisos=[];
   try{
    for(;;){
-    const x=(await emOrdem(fila))[0];if(!x)break;emVoo=x.k;await conta();
+    const x=(await emOrdem(fila))[0];if(!x)break;emVoo=x.k;
+    if(x.corpo.acao==='foto'&&!x.tentou){const{k,...y}=x;x.tentou=true;await emOrdem(()=>tx('fila','readwrite',s=>s.put({...y,tentou:true},k)))}
+    await conta();
     let b=x.corpo,r=await manda({url:'/api/'+x.rota,b});
     /* número de documento já usado em outro aparelho: pega o próximo */
     for(let n=0;r.status===409&&x.rota==='dados'&&b.col==='documentos'&&b.obj?.numero&&n<30;n++){
