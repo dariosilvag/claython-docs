@@ -53,7 +53,9 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  try{await api('equipe',{acao:'entrar',login:f.login.value,senha:f.senha.value});await carrega()}catch(x){$('.erro',f).textContent=x.message;b.disabled=false}});
 document.addEventListener('change',async e=>{const t=e.target;
  if(t.dataset.obs!==undefined){const i=D.ordens[aberto].itens.find(i=>i.id===t.dataset.obs);i.obs=t.value;grava({acao:'marcar',ordem:aberto,item:i.id,feito:i.feito,obs:t.value})}
- else if(t.dataset.fase&&t.files[0]){aviso='';try{grava({acao:'foto',ordem:aberto,fase:t.dataset.fase,envio:Date.now().toString(36)+Math.random().toString(36).slice(2,10),img:await reduz(t.files[0])})}catch{aviso='Não consegui abrir essa foto.';pinta()}}
+ else if(t.dataset.fase&&t.files[0]){aviso='';const ordem=aberto,fase=t.dataset.fase;
+  /* a foto conta como pendente já na escolha: preparar demora, e a assinatura não pode passar na frente */
+  pendentes++;try{grava({acao:'foto',ordem,fase,envio:Date.now().toString(36)+Math.random().toString(36).slice(2,10),img:await reduz(t.files[0])})}catch{aviso='Não consegui abrir essa foto.';pinta()}finally{pendentes--}}
 });
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
