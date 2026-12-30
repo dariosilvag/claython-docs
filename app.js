@@ -73,6 +73,11 @@ async function iniciar(){
 document.addEventListener('offline-numero',e=>{const{id,num}=e.detail,troca=d=>{if(d){d.numero=num;if(d.mens)d.mens.num=num}};
  troca(S.documentos[id]);if(D.id===id){troca(D);lsSet(DR,D)}if(tab==='hist'||tab==='doc')render()});
 document.addEventListener('offline-enviado',()=>{if(db?.parcelas&&pronto)lancRecentes().then(()=>{if(tab==='fin')render()}).catch(()=>{})});
+/* o servidor pode ajustar o que subiu (orçamento aprovado que mudou volta para "enviado"): vale o que ficou lá */
+document.addEventListener('offline-enviado',async()=>{if(!db||!pronto)return;
+ try{const q=await db.collection('documentos').get();q.docs.forEach(x=>{const d=normaliza({...x.data()});S.documentos[x.id]=d;
+  if(D.id===x.id){D.status=d.status;if(d.aprovacao)D.aprovacao=d.aprovacao;else delete D.aprovacao;lsSet(DR,D)}});
+  if(tab==='hist')render()}catch{}});
 /* o que já estava salvo no aparelho sobe para a nuvem na primeira entrada */
 async function trazerDoAparelho(){
  const velho=lsGet(LS);if(!velho||lsGet('cr-migrado'))return;
