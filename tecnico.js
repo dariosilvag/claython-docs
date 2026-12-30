@@ -39,9 +39,10 @@ function liga(){const c=$('#pad');if(!c)return;const g=c.getContext('2d');g.line
 let fila=Promise.resolve();
 let pendentes=0;
 function grava(corpo){pendentes++;return fila=fila.then(async()=>{
- const guarda={quem:$('#quem')?.value,docq:$('#docq')?.value},c=$('#pad'),des=c?.dataset.sujo?c.toDataURL():'';
  try{await api('equipe',corpo);aviso=''}catch(e){if(e.status===401)return login();aviso='Não salvou: '+e.message}
  try{D=await api('equipe?como=tecnico')}catch(e){if(e.status===401)return login()}
+ /* copia a assinatura só agora, na hora de redesenhar: o que o cliente riscou enquanto salvava não se perde */
+ const guarda={quem:$('#quem')?.value,docq:$('#docq')?.value},c=$('#pad'),des=c?.dataset.sujo?c.toDataURL():'';
  const y=scrollY;pinta();scrollTo(0,y);
  for(const k in guarda)if(guarda[k]&&$('#'+k))$('#'+k).value=guarda[k];
  if(des&&$('#pad')&&corpo.acao!=='assinar'){const i=new Image();i.onload=()=>{$('#pad').getContext('2d').drawImage(i,0,0);$('#pad').dataset.sujo=1};i.src=des}
