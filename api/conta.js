@@ -11,18 +11,29 @@ const faltaAdmin = c => ADMINS.some(e => !c?.usuarios?.[e]);
 const MAX_FALHAS = 5, ESPERA = 15 * 60e3;
 const scrypt = (texto, sal) => crypto.scryptSync(texto, sal, 32).toString('hex');
 
-/* conta a tentativa ANTES de conferir, para não dar para testar várias em paralelo */
-async function reservaTentativa() {
+/* conta a tentativa ANTES de conferir, para não dar para testar várias em paralelo.
+   A trava é por endereço de quem tenta: um estranho errando a senha não tranca o dono.
+   Há também um teto geral, para quem troca de endereço. */
+const TETO = 60;
+const origemDe = req => crypto.createHash('sha256').update(String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || 'local').split(',')[0].trim()).digest('hex').slice(0, 16);
+async function reservaTentativa(ip) {
   let livre = true;
   await L.alterar('conta.json', c => {
     c = c || {};
-    livre = true;
-    if (c.bloqueadoAte > Date.now()) { livre = false; return undefined; }
-    const falhas = (c.bloqueadoAte ? 0 : c.falhas || 0) + 1;
-    return { ...c, falhas, bloqueadoAte: falhas >= MAX_FALHAS ? Date.now() + ESPERA : 0 };
+    const agora = Date.now();
+    const vivas = Object.fromEntries(Object.entries(c.tentativas || {}).filter(([, t]) => t.ate > agora));
+    const eu = vivas[ip] || { n: 0 }, geral = vivas.geral || { n: 0 };
+    livre = eu.n < MAX_FALHAS && geral.n < TETO;
+    if (!livre) return undefined;
+    vivas[ip] = { n: eu.n + 1, ate: agora + ESPERA };
+    vivas.geral = { n: geral.n + 1, ate: geral.ate || agora + ESPERA };
+    const { falhas, bloqueadoAte, ...resto } = c;
+    return { ...resto, tentativas: vivas };
   });
   return livre;
 }
+/* quem entrou não fica com tentativas contadas */
+const limpa = (c, ip) => { const { [ip]: _, ...tentativas } = c.tentativas || {}; return { ...c, tentativas }; };
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -45,13 +56,14 @@ module.exports = async (req, res) => {
     if (email.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fim(400, { erro: 'Digite um e-mail válido.' });
     if (acao === 'criar' && senha.length < 8) return fim(400, { erro: 'Use pelo menos 8 caracteres na senha.' });
     if (acao === 'entrar' && !conta?.hash) return fim(409, { erro: 'Ainda não há conta. Recarregue a página.' });
-    if (!await reservaTentativa()) return fim(429, { erro: 'Muitas tentativas. Espere 15 minutos.' });
+    const ip = origemDe(req);
+    if (!await reservaTentativa(ip)) return fim(429, { erro: 'Muitas tentativas. Espere 15 minutos.' });
 
     if (acao === 'entrar') {
       const c = atualiza((await L.ler('conta.json')).dado);
       const u = c.usuarios?.[email];
       if (!u || !L.iguais(scrypt(senha, u.sal), u.hash)) return fim(401, { erro: 'E-mail ou senha incorretos.' });
-      const ok = await L.alterar('conta.json', a => ({ ...atualiza(a), falhas: 0, bloqueadoAte: 0 }));
+      const ok = await L.alterar('conta.json', a => limpa(atualiza(a), ip));
       L.abrirSessao(res, ok);
       return fim(200, {});
     }
@@ -73,7 +85,6 @@ module.exports = async (req, res) => {
         /* trocar uma senha encerra as sessões abertas */
         versao: (a?.versao || 0) + (jaTem || !a?.versao ? 1 : 0),
         usuarios: { ...a?.usuarios, [email]: { sal: salSenha, hash: scrypt(senha, salSenha) } },
-        falhas: 0, bloqueadoAte: 0,
       };
     });
     if (tomado) return fim(409, { erro: 'Este e-mail já tem senha.' });
